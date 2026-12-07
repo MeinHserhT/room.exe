@@ -113,7 +113,7 @@ function buildRentalRoom15m2(locale: Locale): LayoutProject {
       id: `${prefix}-outlet-right`,
       kind: 'outlet',
       wall: 'right',
-      offset: 95,
+      offset: 75,
       width: 15,
     },
   ];

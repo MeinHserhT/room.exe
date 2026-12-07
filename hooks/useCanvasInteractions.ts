@@ -363,26 +363,45 @@ export function useCanvasInteractions({
     setRotatingAngle(null);
   }, []);
 
-  // Auto fit-to-screen on initial valid container measurement
+  // Auto fit-to-screen on initial valid container measurement and large viewport resizes (e.g. desktop <-> mobile)
   useEffect(() => {
     const svg = svgRef.current;
     if (!svg) return;
 
-    const tryInitialFit = () => {
-      if (hasInitialFitRef.current) return;
+    let lastFittedWidth = 0;
+    let lastFittedHeight = 0;
+    const REFIT_DELTA_PX = 180;
+
+    const tryFitOnMeasure = () => {
       const rect = svg.getBoundingClientRect();
-      if (rect.width >= 20 && rect.height >= 20) {
+      if (rect.width < 20 || rect.height < 20) return;
+
+      if (!hasInitialFitRef.current) {
         hasInitialFitRef.current = true;
         lastProjectIdRef.current = useLayoutStore.getState().project.id;
+        lastFittedWidth = rect.width;
+        lastFittedHeight = rect.height;
+        fitToScreen();
+        return;
+      }
+
+      if (sessionRef.current !== null) return;
+
+      if (
+        Math.abs(rect.width - lastFittedWidth) >= REFIT_DELTA_PX ||
+        Math.abs(rect.height - lastFittedHeight) >= REFIT_DELTA_PX
+      ) {
+        lastFittedWidth = rect.width;
+        lastFittedHeight = rect.height;
         fitToScreen();
       }
     };
 
-    tryInitialFit();
+    tryFitOnMeasure();
 
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => {
-      tryInitialFit();
+      tryFitOnMeasure();
     });
     observer.observe(svg);
     return () => observer.disconnect();

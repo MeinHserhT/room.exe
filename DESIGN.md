@@ -74,9 +74,9 @@ All components consume CSS custom properties from `app/globals.css` (and their T
 | `--status-error-text` | `#B91C1C` | `#FCA5A5` | Error label text (WCAG AA on panels) |
 | `--status-error-soft` | `rgba(220, 38, 38, 0.12)` | `rgba(248, 113, 113, 0.16)` | Error fill highlight |
 | `--status-warning` | `#D97706` | `#FBBF24` | Narrow walkway (`< 60 cm`) & blocked clearance stroke |
-| `--status-warning-text` | `#B45309` | `#FCD34D` | Warning label text (WCAG AA on panels) |
+| `--status-warning-text` | `#92400E` | `#FCD34D` | Warning label text (WCAG AA >= 6.1:1 on panels & soft tint) |
 | `--status-warning-soft` | `rgba(217, 119, 6, 0.14)` | `rgba(251, 191, 36, 0.16)` | Warning fill highlight |
-| `--status-success` | `#15803D` | `#4ADE80` | Link copied / PNG exported confirmation |
+| `--status-success` | `#166534` | `#4ADE80` | Link copied / PNG exported confirmation (WCAG AA >= 6.0:1) |
 | `--status-success-soft` | `rgba(21, 128, 61, 0.12)` | `rgba(74, 222, 128, 0.15)` | Success toast surface |
 | `--item-fill-neutral` | `#F8FAFC` | `#1E2736` | Default architectural furniture base fill |
 | `--item-stroke` | `#334155` | `#CBD5E1` | Furniture technical outline |

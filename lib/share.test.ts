@@ -284,6 +284,26 @@ describe('encodeProjectToHash / decodeProjectFromHash', () => {
         ...base,
         activeVariantId: 'non-existent-variant',
       },
+      // Oversized boundary (> 2000 cm)
+      {
+        ...base,
+        variants: [
+          {
+            ...base.variants[0],
+            boundary: { type: 'rect', width: 2500, height: 400 },
+          },
+        ],
+      },
+      // Oversized item width (> 2000 cm)
+      {
+        ...base,
+        variants: [
+          {
+            ...base.variants[0],
+            items: [{ ...base.variants[0]!.items[0], width: 2500 }],
+          },
+        ],
+      },
       // Invalid version
       {
         ...base,

@@ -8,7 +8,7 @@ export const MAX_ZOOM = 4;
 
 export type ThemeMode = 'light' | 'dark';
 export type ActiveModal = null | 'room-config' | 'budget' | 'templates' | 'export';
-export type MobileSheet = null | 'catalog' | 'inspector';
+export type MobileSheet = null | 'catalog' | 'inspector' | 'menu';
 export type ToastKind = 'info' | 'success' | 'error';
 
 export interface PanOffset {

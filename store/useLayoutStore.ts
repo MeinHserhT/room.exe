@@ -10,13 +10,22 @@ import type {
   WallOpening,
   WorkspaceMode,
 } from '../lib/geometry/types';
-import { sanitizeProductUrl, validateLayoutProject } from '../lib/share';
+import { clampOpeningOffset, getWallSegments } from '../lib/geometry/polygon';
+import {
+  MAX_BOUNDARY_CM,
+  MAX_ITEM_DIM_CM,
+  sanitizeProductUrl,
+  validateLayoutProject,
+} from '../lib/share';
 
 export const STORAGE_KEY = 'room-exe-project-v1';
 export const MAX_HISTORY = 50;
 export const MAX_VARIANTS = 5;
 const SAVE_DEBOUNCE_MS = 300;
 const DUPLICATE_OFFSET_CM = 20;
+const MAX_COORD_CM = 10_000;
+const MAX_CLEARANCE_CM = 500;
+const MAX_PRICE = 1_000_000_000_000;
 
 export interface LoadProjectOptions {
   resetHistory?: boolean;
@@ -88,13 +97,26 @@ export function normalizeRotation(deg: number): number {
   return normalized === 360 || Object.is(normalized, -0) ? 0 : normalized;
 }
 
+function clampFinite(value: number, min: number, max: number, fallback: number): number {
+  if (!Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, value));
+}
+
 function cloneClearance(clearance?: ItemClearance): ItemClearance | undefined {
   if (!clearance) return undefined;
   const copy: ItemClearance = {};
-  if (clearance.front !== undefined) copy.front = clearance.front;
-  if (clearance.back !== undefined) copy.back = clearance.back;
-  if (clearance.left !== undefined) copy.left = clearance.left;
-  if (clearance.right !== undefined) copy.right = clearance.right;
+  if (clearance.front !== undefined && Number.isFinite(clearance.front) && clearance.front >= 0) {
+    copy.front = Math.min(MAX_CLEARANCE_CM, clearance.front);
+  }
+  if (clearance.back !== undefined && Number.isFinite(clearance.back) && clearance.back >= 0) {
+    copy.back = Math.min(MAX_CLEARANCE_CM, clearance.back);
+  }
+  if (clearance.left !== undefined && Number.isFinite(clearance.left) && clearance.left >= 0) {
+    copy.left = Math.min(MAX_CLEARANCE_CM, clearance.left);
+  }
+  if (clearance.right !== undefined && Number.isFinite(clearance.right) && clearance.right >= 0) {
+    copy.right = Math.min(MAX_CLEARANCE_CM, clearance.right);
+  }
   return copy;
 }
 
@@ -121,8 +143,8 @@ function cloneOpening(opening: WallOpening): WallOpening {
     id: opening.id,
     kind: opening.kind,
     wall: opening.wall,
-    offset: opening.offset,
-    width: opening.width,
+    offset: clampFinite(opening.offset, 0, MAX_BOUNDARY_CM, 0),
+    width: clampFinite(opening.width, 1, MAX_BOUNDARY_CM, 85),
   };
   if (opening.swing !== undefined) {
     copy.swing = opening.swing;
@@ -136,18 +158,18 @@ function cloneItem(item: PlacedItem): PlacedItem {
     presetId: item.presetId,
     category: item.category,
     label: item.label,
-    x: item.x,
-    y: item.y,
-    width: item.width,
-    depth: item.depth,
+    x: clampFinite(item.x, -MAX_COORD_CM, MAX_COORD_CM, 0),
+    y: clampFinite(item.y, -MAX_COORD_CM, MAX_COORD_CM, 0),
+    width: clampFinite(item.width, 1, MAX_ITEM_DIM_CM, 60),
+    depth: clampFinite(item.depth, 1, MAX_ITEM_DIM_CM, 60),
     rotation: normalizeRotation(item.rotation),
     color: item.color,
   };
   if (item.clearance !== undefined) {
     copy.clearance = cloneClearance(item.clearance);
   }
-  if (item.price !== undefined) {
-    copy.price = item.price;
+  if (item.price !== undefined && Number.isFinite(item.price) && item.price >= 0) {
+    copy.price = Math.min(MAX_PRICE, item.price);
   }
   if (item.link !== undefined) {
     const sanitized = sanitizeProductUrl(item.link);
@@ -251,15 +273,19 @@ function isValidBoundary(boundary: BoundaryShape): boolean {
     return (
       Number.isFinite(boundary.width) &&
       boundary.width > 0 &&
+      boundary.width <= MAX_BOUNDARY_CM &&
       Number.isFinite(boundary.height) &&
-      boundary.height > 0
+      boundary.height > 0 &&
+      boundary.height <= MAX_BOUNDARY_CM
     );
   }
   return (
     Number.isFinite(boundary.width) &&
     boundary.width > 0 &&
+    boundary.width <= MAX_BOUNDARY_CM &&
     Number.isFinite(boundary.height) &&
     boundary.height > 0 &&
+    boundary.height <= MAX_BOUNDARY_CM &&
     Number.isFinite(boundary.cutWidth) &&
     boundary.cutWidth > 0 &&
     Number.isFinite(boundary.cutHeight) &&
@@ -269,19 +295,51 @@ function isValidBoundary(boundary: BoundaryShape): boolean {
   );
 }
 
+function reconcileOpeningsForBoundary(
+  openings: WallOpening[],
+  boundary: BoundaryShape,
+): WallOpening[] {
+  const segments = getWallSegments(boundary);
+  const segBySide = new Map(segments.map((seg) => [seg.side, seg]));
+  const reconciled: WallOpening[] = [];
+
+  for (const opening of openings) {
+    const seg = segBySide.get(opening.wall);
+    if (!seg || seg.length < 10) continue;
+    const width = Math.min(opening.width, Math.max(10, Math.floor(seg.length)));
+    const offset = clampOpeningOffset(
+      { wall: opening.wall, offset: opening.offset, width },
+      boundary,
+    );
+    reconciled.push(
+      cloneOpening({
+        ...opening,
+        width,
+        offset,
+      }),
+    );
+  }
+
+  return reconciled;
+}
+
 function applyItemPatch(item: PlacedItem, patch: ItemPatch): PlacedItem {
   const next: PlacedItem = cloneItem(item);
 
   if (patch.presetId !== undefined) next.presetId = patch.presetId;
   if (patch.category !== undefined) next.category = patch.category;
   if (patch.label !== undefined) next.label = patch.label;
-  if (patch.x !== undefined && Number.isFinite(patch.x)) next.x = patch.x;
-  if (patch.y !== undefined && Number.isFinite(patch.y)) next.y = patch.y;
+  if (patch.x !== undefined && Number.isFinite(patch.x)) {
+    next.x = clampFinite(patch.x, -MAX_COORD_CM, MAX_COORD_CM, next.x);
+  }
+  if (patch.y !== undefined && Number.isFinite(patch.y)) {
+    next.y = clampFinite(patch.y, -MAX_COORD_CM, MAX_COORD_CM, next.y);
+  }
   if (patch.width !== undefined && Number.isFinite(patch.width) && patch.width > 0) {
-    next.width = patch.width;
+    next.width = Math.min(MAX_ITEM_DIM_CM, patch.width);
   }
   if (patch.depth !== undefined && Number.isFinite(patch.depth) && patch.depth > 0) {
-    next.depth = patch.depth;
+    next.depth = Math.min(MAX_ITEM_DIM_CM, patch.depth);
   }
   if (patch.rotation !== undefined && Number.isFinite(patch.rotation)) {
     next.rotation = normalizeRotation(patch.rotation);
@@ -300,7 +358,7 @@ function applyItemPatch(item: PlacedItem, patch: ItemPatch): PlacedItem {
     if (patch.price === undefined) {
       delete next.price;
     } else if (Number.isFinite(patch.price) && patch.price >= 0) {
-      next.price = patch.price;
+      next.price = Math.min(MAX_PRICE, patch.price);
     }
   }
 
@@ -353,14 +411,14 @@ function applyOpeningPatch(
     Number.isFinite(patch.offset) &&
     patch.offset >= 0
   ) {
-    next.offset = patch.offset;
+    next.offset = Math.min(MAX_BOUNDARY_CM, patch.offset);
   }
   if (
     patch.width !== undefined &&
     Number.isFinite(patch.width) &&
     patch.width > 0
   ) {
-    next.width = patch.width;
+    next.width = Math.min(MAX_BOUNDARY_CM, patch.width);
   }
   if ('swing' in patch) {
     if (patch.swing === undefined) {
@@ -512,6 +570,7 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
         (variant) => ({
           ...variant,
           boundary: nextBoundary,
+          openings: reconcileOpeningsForBoundary(variant.openings, nextBoundary),
         }),
       );
       if (!nextProject) return state;

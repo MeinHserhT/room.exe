@@ -64,13 +64,13 @@ export function CanvasControls({
     'ui-ease ui-press inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-inner)] text-[var(--text-primary)] hover:bg-[var(--bg-surface)] disabled:opacity-40 disabled:cursor-not-allowed';
 
   const toggleBtnBase =
-    'ui-ease ui-press inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-inner)] px-2 text-[13px] font-medium whitespace-nowrap';
+    'ui-ease ui-press inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-inner)] px-1.5 sm:px-2 text-[13px] font-medium whitespace-nowrap';
 
   return (
     <div
       role="toolbar"
       aria-label={copy.canvas.fitToScreen}
-      className="pointer-events-auto absolute bottom-3 left-1/2 z-20 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-1 overflow-x-auto rounded-[var(--radius-panel)] border border-[var(--border-strong)] bg-[var(--bg-panel)] p-1.5 shadow-[var(--shadow-panel)]"
+      className="no-scrollbar pointer-events-auto absolute bottom-3 left-1/2 z-20 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-1 overflow-x-auto rounded-[var(--radius-panel)] border border-[var(--border-strong)] bg-[var(--bg-panel)] p-1.5 shadow-[var(--shadow-panel)]"
       onPointerDown={(e) => e.stopPropagation()}
     >
       {/* Zoom controls */}
@@ -83,15 +83,15 @@ export function CanvasControls({
           title={copy.canvas.zoomOut}
           className={iconBtnClass}
         >
-          <Minus className="h-4 w-4" strokeWidth={1.75} />
+          <Minus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
         </button>
 
         <button
           type="button"
           onClick={onResetZoom}
-          aria-label={`${zoomPercent}%`}
+          aria-label={`${zoomPercent}% (100%)`}
           title="100%"
-          className="ui-ease ui-press inline-flex h-8 min-w-[50px] items-center justify-center rounded-[var(--radius-inner)] px-1.5 font-mono text-[13px] font-medium tabular-nums text-[var(--text-primary)] hover:bg-[var(--bg-surface)]"
+          className="ui-ease ui-press inline-flex h-8 min-w-[44px] sm:min-w-[50px] items-center justify-center rounded-[var(--radius-inner)] px-1 sm:px-1.5 font-mono text-[13px] font-medium tabular-nums text-[var(--text-primary)] hover:bg-[var(--bg-surface)]"
         >
           {zoomPercent}%
         </button>
@@ -104,7 +104,7 @@ export function CanvasControls({
           title={copy.canvas.zoomIn}
           className={iconBtnClass}
         >
-          <Plus className="h-4 w-4" strokeWidth={1.75} />
+          <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
         </button>
 
         <button
@@ -114,7 +114,7 @@ export function CanvasControls({
           title={`${copy.canvas.fitToScreen} (0)`}
           className={iconBtnClass}
         >
-          <Maximize2 className="h-4 w-4" strokeWidth={1.75} />
+          <Maximize2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
         </button>
       </div>
 
@@ -137,7 +137,7 @@ export function CanvasControls({
               : 'text-[var(--text-muted)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]'
           }`}
         >
-          <Grid3X3 className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+          <Grid3X3 className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
           <span className="hidden md:inline">{copy.canvas.toggleGrid}</span>
         </button>
 
@@ -153,7 +153,7 @@ export function CanvasControls({
               : 'text-[var(--text-muted)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]'
           }`}
         >
-          <SquareDashed className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+          <SquareDashed className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
           <span className="hidden md:inline">{copy.canvas.toggleClearance}</span>
         </button>
 
@@ -169,7 +169,7 @@ export function CanvasControls({
               : 'text-[var(--text-muted)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]'
           }`}
         >
-          <Ruler className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+          <Ruler className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
           <span className="hidden md:inline">
             {copy.canvas.toggleMeasurements}
           </span>
@@ -187,7 +187,7 @@ export function CanvasControls({
               : 'text-[var(--text-muted)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]'
           }`}
         >
-          <ShieldAlert className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+          <ShieldAlert className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
           <span className="hidden md:inline">{copy.canvas.toggleIssues}</span>
         </button>
       </div>
@@ -205,16 +205,16 @@ export function CanvasControls({
             onClick={onCycleIssue}
             aria-label={copy.canvas.issuesCountAria}
             title={copy.canvas.issuesCountAria}
-            className={`ui-ease ui-press inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[var(--radius-inner)] px-2.5 text-[13px] font-semibold tabular-nums ${
+            className={`ui-ease ui-press inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[var(--radius-inner)] px-2 text-[13px] font-semibold tabular-nums ${
               errorCount > 0
                 ? 'bg-[var(--status-error-soft)] text-[var(--status-error-text)] hover:opacity-90'
                 : 'bg-[var(--status-warning-soft)] text-[var(--status-warning-text)] hover:opacity-90'
             }`}
           >
             {errorCount > 0 ? (
-              <AlertCircle className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+              <AlertCircle className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
             ) : (
-              <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+              <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
             )}
             <span className="flex items-center gap-1.5 font-mono text-[13px]">
               {errorCount > 0 && <span>{errorCount}</span>}

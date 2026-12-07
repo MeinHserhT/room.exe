@@ -46,9 +46,9 @@
   --status-error-text: #B91C1C;
   --status-error-soft: rgba(220, 38, 38, 0.12);
   --status-warning: #D97706;
-  --status-warning-text: #B45309;
+  --status-warning-text: #92400E;
   --status-warning-soft: rgba(217, 119, 6, 0.14);
-  --status-success: #15803D;
+  --status-success: #166534;
   --status-success-soft: rgba(21, 128, 61, 0.12);
 
   /* Typography Scale */
@@ -188,6 +188,16 @@
 /* Tabular figures for dimensions, coordinates, and pricing */
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Hide scrollbars cleanly on compact horizontal segmented bars */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* Instant theme switching: freeze surface transitions for 1 paint frame, keep icon swap smooth */

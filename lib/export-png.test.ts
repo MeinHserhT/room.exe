@@ -152,3 +152,28 @@ test('buildExportFilename creates clean ascii filenames with scale suffix', () =
     'room-plan-option-b-3x.png',
   );
 });
+
+test('buildExportSvg renders clean empty room state when all items are deleted', () => {
+  const project = createProjectFromTemplate('empty-room', 'vi');
+  const variant = project.variants[0]!;
+  assert.equal(variant.items.length, 0);
+
+  const result = buildExportSvg(project, variant, [], DEFAULT_OPTIONS, 'vi');
+  assert.ok(result.svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg"'));
+  assert.equal(result.svg.includes('var(--'), false);
+  assert.ok(result.svg.includes('Phòng đang trống'));
+});
+
+test('default templates produce zero spatial issues out of the box', () => {
+  for (const templateId of ['rental-room-15m2', 'l-shape-bedroom', 'empty-room']) {
+    const project = createProjectFromTemplate(templateId, 'vi');
+    for (const variant of project.variants) {
+      const issues = analyzeSpatialIssues(variant, project.mode);
+      assert.equal(
+        issues.length,
+        0,
+        `Expected 0 spatial issues for ${templateId} (${variant.label}), got ${JSON.stringify(issues)}`,
+      );
+    }
+  }
+});

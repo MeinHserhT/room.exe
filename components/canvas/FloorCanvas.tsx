@@ -553,7 +553,7 @@ export function FloorCanvas({
           />
         )}
 
-        {/* World coordinate space (1 unit = 1 cm) — zero CSS easing lag */}
+        {/* World coordinate space (1 unit = 1 cm), zero CSS easing lag */}
         <g
           data-layer="world"
           transform={`translate(${pan.x}, ${pan.y}) scale(${scale})`}
@@ -660,7 +660,7 @@ export function FloorCanvas({
       {activeVariant.items.length === 0 && (
         <div
           aria-live="polite"
-          className="pointer-events-none absolute top-4 left-1/2 z-10 -translate-x-1/2 rounded-[var(--radius-panel)] border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-4 py-2.5 text-center shadow-[var(--shadow-sm)]"
+          className="pointer-events-none absolute top-4 left-1/2 z-10 w-max max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-[var(--radius-panel)] border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-4 py-2.5 text-center shadow-[var(--shadow-sm)]"
         >
           <p className="text-[14px] font-semibold text-[var(--text-primary)]">
             {copy.canvas.emptyRoomTitle}

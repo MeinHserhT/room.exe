@@ -231,6 +231,9 @@ export interface Translations {
   mobile: {
     catalogTab: string;
     inspectorTab: string;
+    menuTab: string;
+    toolsSection: string;
+    preferencesSection: string;
     closeSheet: string;
   };
   shortcuts: {
@@ -512,8 +515,8 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       scale2x: '2x (Gửi tin nhắn)',
       scale3x: '3x (In ấn / phóng to)',
       themeLabel: 'Nền bản vẽ',
-      themeLight: 'Nền sáng (giấy vẽ)',
-      themeDark: 'Nền tối (blueprint)',
+      themeLight: 'Sáng',
+      themeDark: 'Tối',
       includeGrid: 'Hiện lưới tọa độ',
       includeClearance: 'Hiện vùng mở tủ & cánh cửa',
       includeDimensions: 'Hiện kích thước tường và đồ',
@@ -534,7 +537,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       toggleIssues: 'Cảnh báo',
       issuesCountAria: 'Xem danh sách cảnh báo không gian',
       emptyRoomTitle: 'Phòng đang trống',
-      emptyRoomHint: 'Chọn một món đồ ở thư viện bên trái để đặt vào mặt bằng.',
+      emptyRoomHint: 'Chọn một món đồ ở thư viện để đặt vào mặt bằng.',
       panHint: 'Giữ Space và kéo để di chuyển',
       snapOffHint: 'Tắt hít lưới',
       lockedLabel: 'Đã khóa',
@@ -542,6 +545,9 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     mobile: {
       catalogTab: 'Thư viện',
       inspectorTab: 'Thuộc tính',
+      menuTab: 'Tiện ích',
+      toolsSection: 'Thao tác nhanh',
+      preferencesSection: 'Hiển thị',
       closeSheet: 'Đóng bảng',
     },
     shortcuts: {
@@ -822,8 +828,8 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       scale2x: '2x (Messaging & web)',
       scale3x: '3x (Print & zoom)',
       themeLabel: 'Canvas theme',
-      themeLight: 'Light paper',
-      themeDark: 'Dark blueprint',
+      themeLight: 'Light',
+      themeDark: 'Dark',
       includeGrid: 'Show measurement grid',
       includeClearance: 'Show door arcs and clearance zones',
       includeDimensions: 'Show wall and item dimensions',
@@ -844,7 +850,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       toggleIssues: 'Checks',
       issuesCountAria: 'Inspect spatial layout warnings',
       emptyRoomTitle: 'This room is empty',
-      emptyRoomHint: 'Pick an item from the catalog on the left to place it on the plan.',
+      emptyRoomHint: 'Pick an item from the catalog to place it on the plan.',
       panHint: 'Hold Space and drag to pan',
       snapOffHint: 'Snap off',
       lockedLabel: 'Locked',
@@ -852,6 +858,9 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     mobile: {
       catalogTab: 'Catalog',
       inspectorTab: 'Inspector',
+      menuTab: 'Menu',
+      toolsSection: 'Workspace tools',
+      preferencesSection: 'Preferences',
       closeSheet: 'Close panel',
     },
     shortcuts: {

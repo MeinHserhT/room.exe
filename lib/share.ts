@@ -23,6 +23,11 @@ const MAX_DECOMPRESSED_LENGTH = 500_000;
 const MAX_VARIANTS_ALLOWED = 20;
 const MAX_ITEMS_PER_VARIANT = 500;
 const MAX_OPENINGS_PER_VARIANT = 100;
+export const MAX_BOUNDARY_CM = 2000;
+export const MAX_ITEM_DIM_CM = 2000;
+const MAX_COORD_CM = 10_000;
+const MAX_CLEARANCE_CM = 500;
+const MAX_PRICE = 1_000_000_000_000;
 
 const VALID_MODES = new Set<WorkspaceMode>(['room', 'desk']);
 const VALID_UNITS = new Set<DisplayUnit>(['metric', 'imperial']);
@@ -96,7 +101,12 @@ function validateBoundary(input: unknown): BoundaryShape | null {
   if (!isRecord(input)) return null;
 
   if (input.type === 'rect') {
-    if (!isFinitePositive(input.width) || !isFinitePositive(input.height)) {
+    if (
+      !isFinitePositive(input.width) ||
+      !isFinitePositive(input.height) ||
+      input.width > MAX_BOUNDARY_CM ||
+      input.height > MAX_BOUNDARY_CM
+    ) {
       return null;
     }
     return {
@@ -111,7 +121,9 @@ function validateBoundary(input: unknown): BoundaryShape | null {
       !isFinitePositive(input.width) ||
       !isFinitePositive(input.height) ||
       !isFinitePositive(input.cutWidth) ||
-      !isFinitePositive(input.cutHeight)
+      !isFinitePositive(input.cutHeight) ||
+      input.width > MAX_BOUNDARY_CM ||
+      input.height > MAX_BOUNDARY_CM
     ) {
       return null;
     }
@@ -152,7 +164,12 @@ function validateOpening(input: unknown): WallOpening | null {
   ) {
     return null;
   }
-  if (!isFiniteNonNegative(input.offset) || !isFinitePositive(input.width)) {
+  if (
+    !isFiniteNonNegative(input.offset) ||
+    !isFinitePositive(input.width) ||
+    input.offset > MAX_BOUNDARY_CM ||
+    input.width > MAX_BOUNDARY_CM
+  ) {
     return null;
   }
 
@@ -185,7 +202,7 @@ function validateClearance(input: unknown): ItemClearance | null {
   for (const key of keys) {
     const val = input[key];
     if (val !== undefined) {
-      if (!isFiniteNonNegative(val)) return null;
+      if (!isFiniteNonNegative(val) || val > MAX_CLEARANCE_CM) return null;
       clearance[key] = val;
     }
   }
@@ -208,8 +225,12 @@ function validatePlacedItem(input: unknown): PlacedItem | null {
   if (
     !isFiniteNumber(input.x) ||
     !isFiniteNumber(input.y) ||
+    Math.abs(input.x) > MAX_COORD_CM ||
+    Math.abs(input.y) > MAX_COORD_CM ||
     !isFinitePositive(input.width) ||
     !isFinitePositive(input.depth) ||
+    input.width > MAX_ITEM_DIM_CM ||
+    input.depth > MAX_ITEM_DIM_CM ||
     !isFiniteNumber(input.rotation)
   ) {
     return null;
@@ -235,7 +256,7 @@ function validatePlacedItem(input: unknown): PlacedItem | null {
   }
 
   if (input.price !== undefined) {
-    if (!isFiniteNonNegative(input.price)) return null;
+    if (!isFiniteNonNegative(input.price) || input.price > MAX_PRICE) return null;
     item.price = input.price;
   }
 

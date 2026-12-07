@@ -107,9 +107,9 @@ const EXPORT_PALETTES: Record<ThemeMode, ExportPalette> = {
     statusErrorText: '#B91C1C',
     statusErrorSoft: 'rgba(220, 38, 38, 0.12)',
     statusWarning: '#D97706',
-    statusWarningText: '#B45309',
+    statusWarningText: '#92400E',
     statusWarningSoft: 'rgba(217, 119, 6, 0.14)',
-    statusSuccess: '#15803D',
+    statusSuccess: '#166534',
   },
   dark: {
     bgCanvas: '#0F141B',

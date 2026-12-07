@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Download,
   LayoutGrid,
+  Menu,
   Moon,
   Package,
   Pencil,
@@ -132,9 +133,9 @@ export function TopBar() {
   const atMaxVariants = project.variants.length >= MAX_VARIANTS;
 
   return (
-    <header className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-border-subtle bg-panel px-3 lg:px-4">
+    <header className="flex h-[56px] shrink-0 items-center justify-between gap-2 border-b border-border-subtle bg-panel px-2.5 lg:h-[52px] lg:gap-3 lg:px-4">
       {/* Left: Brand wordmark, project name, desktop Templates & Room config */}
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex shrink-0 items-center gap-2">
         <span className="shrink-0 select-none text-[1.0625rem] font-bold tracking-[-0.025em] text-ink">
           {tr.app.brand}
         </span>
@@ -159,19 +160,19 @@ export function TopBar() {
           }}
           aria-label={tr.topBar.projectNameLabel}
           placeholder={tr.topBar.projectNamePlaceholder}
-          className="hidden h-8 w-[120px] min-w-0 truncate rounded-[var(--radius-control)] border border-transparent bg-transparent px-2 text-[0.875rem] font-medium text-ink transition-[background-color,border-color] ui-ease placeholder:text-muted hover:bg-surface focus:border-border-strong focus:bg-panel sm:block lg:w-[112px] xl:w-[144px] 2xl:w-[176px]"
+          className="hidden h-8 w-[140px] min-w-[136px] truncate rounded-[var(--radius-control)] border border-transparent bg-transparent px-2 text-[0.875rem] font-medium text-ink transition-[background-color,border-color] ui-ease placeholder:text-muted hover:bg-surface focus:border-border-strong focus:bg-panel sm:block xl:w-[168px] 2xl:w-[188px]"
         />
 
-        <div className="hidden items-center gap-1 lg:flex">
+        <div className="hidden items-center gap-0.5 lg:flex">
           <button
             type="button"
             onClick={() => setActiveModal('templates')}
             aria-label={tr.topBar.templates}
             title={tr.topBar.templates}
-            className="ui-press inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] px-2 text-[0.8125rem] font-medium text-muted hover:bg-surface hover:text-ink xl:px-2.5"
+            className="ui-press inline-flex h-8 w-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] text-[0.8125rem] font-medium text-muted hover:bg-surface hover:text-ink 2xl:w-auto 2xl:px-2.5"
           >
             <LayoutGrid className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span className="hidden xl:inline">{tr.topBar.templates}</span>
+            <span className="hidden 2xl:inline">{tr.topBar.templates}</span>
           </button>
 
           <button
@@ -179,20 +180,20 @@ export function TopBar() {
             onClick={() => setActiveModal('room-config')}
             aria-label={tr.topBar.roomConfig}
             title={tr.topBar.roomConfig}
-            className="ui-press inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] px-2 text-[0.8125rem] font-medium text-muted hover:bg-surface hover:text-ink xl:px-2.5"
+            className="ui-press inline-flex h-8 w-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] text-[0.8125rem] font-medium text-muted hover:bg-surface hover:text-ink 2xl:w-auto 2xl:px-2.5"
           >
             <Ruler className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span className="hidden xl:inline">{tr.topBar.roomConfig}</span>
+            <span className="hidden 2xl:inline">{tr.topBar.roomConfig}</span>
           </button>
         </div>
       </div>
 
       {/* Center: Connected segmented variant switcher (desktop) */}
-      <div className="hidden min-w-0 items-center gap-1 lg:flex">
+      <div className="hidden min-w-0 flex-1 items-center justify-center gap-1 lg:flex">
         <div
           role="tablist"
           aria-label={tr.topBar.variantsLabel}
-          className="flex max-w-[260px] items-center overflow-x-auto rounded-[var(--radius-control)] border border-border-subtle bg-surface p-0.5 xl:max-w-[340px] 2xl:max-w-[440px]"
+          className="no-scrollbar flex max-w-full items-center overflow-x-auto rounded-[var(--radius-control)] border border-border-subtle bg-surface p-0.5"
         >
           {project.variants.map((variant) => {
             const isActive = variant.id === project.activeVariantId;
@@ -222,7 +223,7 @@ export function TopBar() {
                       }
                     }}
                     aria-label={tr.topBar.renameVariant}
-                    className="h-6 w-[108px] rounded-[var(--radius-inner)] bg-panel px-2 text-[0.8125rem] font-medium text-ink focus:outline-none"
+                    className="h-6 w-[112px] rounded-[var(--radius-inner)] border border-accent bg-panel px-2 text-[0.8125rem] font-medium text-ink"
                   />
                 ) : (
                   <>
@@ -294,8 +295,8 @@ export function TopBar() {
       </div>
 
       {/* Right: Desktop actions & Mobile drawer triggers */}
-      <div className="flex shrink-0 items-center gap-1.5">
-        {/* Mobile drawer triggers (< lg) */}
+      <div className="flex shrink-0 items-center gap-1 lg:gap-1.5">
+        {/* Mobile drawer triggers (< lg, min 44px tap targets) */}
         <div className="flex items-center gap-1 lg:hidden">
           <button
             type="button"
@@ -303,13 +304,13 @@ export function TopBar() {
               setMobileSheet(mobileSheet === 'catalog' ? null : 'catalog')
             }
             aria-pressed={mobileSheet === 'catalog'}
-            className={`ui-press inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] border px-2.5 text-[0.8125rem] font-medium ${
+            className={`ui-press inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] border px-2.5 text-[0.8125rem] font-medium ${
               mobileSheet === 'catalog'
                 ? 'border-accent bg-accent-soft text-accent'
                 : 'border-border-subtle bg-panel text-ink hover:bg-surface'
             }`}
           >
-            <Package className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <Package className="hidden h-4 w-4 shrink-0 sm:block" aria-hidden="true" />
             <span>{tr.mobile.catalogTab}</span>
           </button>
 
@@ -319,14 +320,34 @@ export function TopBar() {
               setMobileSheet(mobileSheet === 'inspector' ? null : 'inspector')
             }
             aria-pressed={mobileSheet === 'inspector'}
-            className={`ui-press inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] border px-2.5 text-[0.8125rem] font-medium ${
+            className={`ui-press inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] border px-2.5 text-[0.8125rem] font-medium ${
               mobileSheet === 'inspector'
                 ? 'border-accent bg-accent-soft text-accent'
                 : 'border-border-subtle bg-panel text-ink hover:bg-surface'
             }`}
           >
-            <SlidersHorizontal className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <SlidersHorizontal
+              className="hidden h-4 w-4 shrink-0 sm:block"
+              aria-hidden="true"
+            />
             <span>{tr.mobile.inspectorTab}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              setMobileSheet(mobileSheet === 'menu' ? null : 'menu')
+            }
+            aria-pressed={mobileSheet === 'menu'}
+            aria-label={tr.mobile.menuTab}
+            title={tr.mobile.menuTab}
+            className={`ui-press flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] border ${
+              mobileSheet === 'menu'
+                ? 'border-accent bg-accent-soft text-accent'
+                : 'border-border-subtle bg-panel text-muted hover:bg-surface hover:text-ink'
+            }`}
+          >
+            <Menu className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
@@ -423,13 +444,13 @@ export function TopBar() {
           </div>
         </div>
 
-        {/* Theme toggle (visible on mobile & desktop) with .theme-icon crossfade/rotate */}
+        {/* Theme toggle (visible on sm+ tablets & desktop; also inside mobile menu on narrow phones) */}
         <button
           type="button"
           onClick={toggleTheme}
           aria-label={tr.topBar.themeToggle}
           title={isDark ? tr.topBar.themeLight : tr.topBar.themeDark}
-          className="ui-press relative flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-muted hover:bg-surface hover:text-ink lg:h-8 lg:w-8"
+          className="ui-press relative hidden h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-muted hover:bg-surface hover:text-ink sm:flex lg:h-8 lg:w-8"
         >
           <span className="relative flex h-4 w-4 items-center justify-center">
             <Sun
@@ -457,16 +478,16 @@ export function TopBar() {
         />
 
         {/* Desktop Budget & Share */}
-        <div className="hidden items-center gap-1 lg:flex">
+        <div className="hidden items-center gap-0.5 lg:flex">
           <button
             type="button"
             onClick={() => setActiveModal('budget')}
             aria-label={tr.topBar.budget}
             title={tr.topBar.budget}
-            className="ui-press inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] px-2 text-[0.8125rem] font-medium text-muted hover:bg-surface hover:text-ink xl:px-2.5"
+            className="ui-press inline-flex h-8 w-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] text-[0.8125rem] font-medium text-muted hover:bg-surface hover:text-ink 2xl:w-auto 2xl:px-2.5"
           >
             <Receipt className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span className="hidden xl:inline">{tr.topBar.budget}</span>
+            <span className="hidden 2xl:inline">{tr.topBar.budget}</span>
           </button>
 
           <button
@@ -474,10 +495,10 @@ export function TopBar() {
             onClick={handleShare}
             aria-label={tr.topBar.share}
             title={tr.topBar.share}
-            className="ui-press inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] px-2 text-[0.8125rem] font-medium text-muted hover:bg-surface hover:text-ink xl:px-2.5"
+            className="ui-press inline-flex h-8 w-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] text-[0.8125rem] font-medium text-muted hover:bg-surface hover:text-ink 2xl:w-auto 2xl:px-2.5"
           >
             <Share2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span className="hidden xl:inline">{tr.topBar.share}</span>
+            <span className="hidden 2xl:inline">{tr.topBar.share}</span>
           </button>
         </div>
 
@@ -487,7 +508,7 @@ export function TopBar() {
           onClick={() => setActiveModal('export')}
           aria-label={tr.topBar.exportPng}
           title={tr.topBar.exportPng}
-          className="ui-press inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] bg-accent-solid px-2.5 text-[0.8125rem] font-semibold text-accent-fg hover:bg-accent-solid-hover lg:h-8 lg:px-3"
+          className="ui-press inline-flex h-11 w-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] bg-accent-solid text-[0.8125rem] font-semibold text-accent-fg hover:bg-accent-solid-hover lg:h-8 lg:w-auto lg:px-3"
         >
           <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span className="hidden lg:inline">{tr.topBar.exportPng}</span>

@@ -316,4 +316,79 @@ describe('useLayoutStore', () => {
       });
     }
   });
+
+  it('guards against NaN, negative, zero, and >2000cm values and reconciles openings on boundary change', () => {
+    const store = useLayoutStore.getState();
+
+    // Oversized boundary (> 2000 cm) and negative/zero boundaries are ignored
+    store.updateBoundary({ type: 'rect', width: 2500, height: 400 });
+    store.updateBoundary({ type: 'rect', width: -100, height: 400 });
+    store.updateBoundary({ type: 'rect', width: 0, height: 400 });
+    store.updateBoundary({ type: 'rect', width: Number.NaN, height: 400 });
+    assert.deepEqual(getActiveVariant(useLayoutStore.getState()).boundary, {
+      type: 'rect',
+      width: 350,
+      height: 420,
+    });
+
+    // Item creation & patch guard NaN, negative, and huge values safely
+    const itemId = store.addItem(
+      createBaseItem({
+        x: Number.NaN,
+        y: -999_999,
+        width: 5000,
+        depth: -50,
+        price: Number.NaN,
+      }),
+    );
+    const added = getActiveVariant(useLayoutStore.getState()).items.find(
+      (i) => i.id === itemId,
+    );
+    assert.ok(added);
+    assert.equal(added.x, 0);
+    assert.equal(added.y, -10_000);
+    assert.equal(added.width, 2000);
+    assert.equal(added.depth, 1);
+    assert.equal(added.price, undefined);
+
+    store.updateItem(itemId, {
+      width: Number.NaN,
+      depth: -10,
+      x: Number.POSITIVE_INFINITY,
+      price: -500,
+    });
+    const afterBadPatch = getActiveVariant(useLayoutStore.getState()).items.find(
+      (i) => i.id === itemId,
+    );
+    assert.ok(afterBadPatch);
+    assert.equal(afterBadPatch.width, 2000);
+    assert.equal(afterBadPatch.depth, 1);
+    assert.equal(afterBadPatch.x, 0);
+    assert.equal(afterBadPatch.price, undefined);
+
+    // L-shape openings on inner-v are cleaned up and remaining openings clamped when switching to smaller rect
+    store.updateBoundary({
+      type: 'l-shape',
+      width: 360,
+      height: 420,
+      cutWidth: 120,
+      cutHeight: 140,
+      cutCorner: 'tr',
+    });
+    store.addOpening({ kind: 'outlet', wall: 'inner-v', offset: 40, width: 15 });
+    store.addOpening({
+      kind: 'door',
+      wall: 'bottom',
+      offset: 250,
+      width: 85,
+      swing: 'in-right',
+    });
+    assert.equal(getActiveVariant(useLayoutStore.getState()).openings.length, 2);
+
+    store.updateBoundary({ type: 'rect', width: 200, height: 200 });
+    const openingsAfterRect = getActiveVariant(useLayoutStore.getState()).openings;
+    assert.equal(openingsAfterRect.length, 1);
+    assert.equal(openingsAfterRect[0]?.wall, 'bottom');
+    assert.ok((openingsAfterRect[0]?.offset ?? 0) + (openingsAfterRect[0]?.width ?? 0) <= 200);
+  });
 });

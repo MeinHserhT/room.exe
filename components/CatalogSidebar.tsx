@@ -42,8 +42,18 @@ export interface CatalogContentProps {
 const MIN_CUSTOM_DIM_CM = 15;
 const MAX_CUSTOM_DIM_CM = 600;
 
-function clampCustomDim(cm: number, fallback: number): number {
-  if (!Number.isFinite(cm) || cm <= 0) return fallback;
+function parseSafeCustomCm(raw: string, unit: 'metric' | 'imperial'): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const parsed = parseLengthInput(trimmed, unit);
+  if (parsed !== null) return parsed;
+  const num = Number(trimmed.replace(',', '.'));
+  if (!Number.isFinite(num)) return null;
+  return displayValueToCm(num, unit);
+}
+
+function clampCustomDim(cm: number | null, fallback: number): number {
+  if (cm === null || !Number.isFinite(cm) || cm <= 0) return fallback;
   return Math.min(MAX_CUSTOM_DIM_CM, Math.max(MIN_CUSTOM_DIM_CM, cm));
 }
 
@@ -78,15 +88,11 @@ export function CatalogContent({ onAfterAdd }: CatalogContentProps) {
     prevUnitRef.current = project.unit;
 
     setCustomWidthInput((prev) => {
-      const cm =
-        parseLengthInput(prev, oldUnit) ??
-        displayValueToCm(Number(prev), oldUnit);
+      const cm = parseSafeCustomCm(prev, oldUnit);
       return String(cmToDisplayValue(clampCustomDim(cm, 100), project.unit));
     });
     setCustomDepthInput((prev) => {
-      const cm =
-        parseLengthInput(prev, oldUnit) ??
-        displayValueToCm(Number(prev), oldUnit);
+      const cm = parseSafeCustomCm(prev, oldUnit);
       return String(cmToDisplayValue(clampCustomDim(cm, 50), project.unit));
     });
   }, [project.unit]);
@@ -222,12 +228,8 @@ export function CatalogContent({ onAfterAdd }: CatalogContentProps) {
   const handleCreateCustomItem = (e: React.FormEvent) => {
     e.preventDefault();
 
-    const parsedWidth =
-      parseLengthInput(customWidthInput, project.unit) ??
-      displayValueToCm(Number(customWidthInput), project.unit);
-    const parsedDepth =
-      parseLengthInput(customDepthInput, project.unit) ??
-      displayValueToCm(Number(customDepthInput), project.unit);
+    const parsedWidth = parseSafeCustomCm(customWidthInput, project.unit);
+    const parsedDepth = parseSafeCustomCm(customDepthInput, project.unit);
 
     const width = clampCustomDim(parsedWidth, 100);
     const depth = clampCustomDim(parsedDepth, 50);
@@ -281,14 +283,14 @@ export function CatalogContent({ onAfterAdd }: CatalogContentProps) {
             onChange={(e) => setQuery(e.target.value)}
             placeholder={tr.catalog.searchPlaceholder}
             aria-label={tr.common.search}
-            className="h-9 w-full rounded-[var(--radius-control)] border border-border-subtle bg-surface pl-8 pr-8 text-[0.875rem] text-ink transition-[background-color,border-color] ui-ease placeholder:text-muted focus:border-border-strong focus:bg-panel"
+            className="h-10 lg:h-9 w-full rounded-[var(--radius-control)] border border-border-subtle bg-surface pl-8 pr-8 text-[0.875rem] text-ink transition-[background-color,border-color] ui-ease placeholder:text-muted focus:border-border-strong focus:bg-panel"
           />
           {hasQuery && (
             <button
               type="button"
               onClick={() => setQuery('')}
               aria-label={tr.catalog.clearSearch}
-              className="ui-press absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-[var(--radius-inner)] text-muted hover:bg-surface-hover hover:text-ink"
+              className="ui-press absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-[var(--radius-inner)] text-muted hover:bg-surface-hover hover:text-ink"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -308,29 +310,29 @@ export function CatalogContent({ onAfterAdd }: CatalogContentProps) {
               <button
                 type="button"
                 onClick={() => handleAddOpening('door')}
-                className="ui-press flex flex-col items-center justify-center gap-1 rounded-[var(--radius-inner)] bg-panel px-1.5 py-2 text-[0.8125rem] font-medium text-ink shadow-[var(--shadow-sm)] hover:bg-surface-hover"
+                className="ui-press flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-[var(--radius-inner)] bg-panel px-1 py-2 text-[0.8125rem] font-medium leading-tight text-ink shadow-[var(--shadow-sm)] hover:bg-surface-hover"
               >
-                <DoorOpen className="h-4 w-4 text-muted" aria-hidden="true" />
-                <span className="max-w-full truncate">{tr.catalog.addDoor}</span>
+                <DoorOpen className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+                <span className="text-center">{tr.catalog.addDoor}</span>
               </button>
               <button
                 type="button"
                 onClick={() => handleAddOpening('window')}
-                className="ui-press flex flex-col items-center justify-center gap-1 rounded-[var(--radius-inner)] bg-panel px-1.5 py-2 text-[0.8125rem] font-medium text-ink shadow-[var(--shadow-sm)] hover:bg-surface-hover"
+                className="ui-press flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-[var(--radius-inner)] bg-panel px-1 py-2 text-[0.8125rem] font-medium leading-tight text-ink shadow-[var(--shadow-sm)] hover:bg-surface-hover"
               >
                 <SquareSplitHorizontal
-                  className="h-4 w-4 text-muted"
+                  className="h-4 w-4 shrink-0 text-muted"
                   aria-hidden="true"
                 />
-                <span className="max-w-full truncate">{tr.catalog.addWindow}</span>
+                <span className="text-center">{tr.catalog.addWindow}</span>
               </button>
               <button
                 type="button"
                 onClick={() => handleAddOpening('outlet')}
-                className="ui-press flex flex-col items-center justify-center gap-1 rounded-[var(--radius-inner)] bg-panel px-1.5 py-2 text-[0.8125rem] font-medium text-ink shadow-[var(--shadow-sm)] hover:bg-surface-hover"
+                className="ui-press flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-[var(--radius-inner)] bg-panel px-1 py-2 text-[0.8125rem] font-medium leading-tight text-ink shadow-[var(--shadow-sm)] hover:bg-surface-hover"
               >
-                <Plug className="h-4 w-4 text-muted" aria-hidden="true" />
-                <span className="max-w-full truncate">{tr.catalog.addOutlet}</span>
+                <Plug className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+                <span className="text-center">{tr.catalog.addOutlet}</span>
               </button>
             </div>
           </section>
@@ -343,7 +345,7 @@ export function CatalogContent({ onAfterAdd }: CatalogContentProps) {
             <button
               type="button"
               onClick={() => setQuery('')}
-              className="ui-press mt-2.5 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-3 py-1.5 text-[0.8125rem] font-medium text-ink hover:bg-surface-hover"
+              className="ui-press mt-2.5 min-h-[44px] lg:min-h-0 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-3 py-1.5 text-[0.8125rem] font-medium text-ink hover:bg-surface-hover"
             >
               {tr.catalog.clearSearch}
             </button>
@@ -370,7 +372,7 @@ export function CatalogContent({ onAfterAdd }: CatalogContentProps) {
                         }}
                         onClick={() => handleAddPreset(preset)}
                         title={tr.catalog.clickToAddHint}
-                        className="ui-press group flex w-full cursor-grab items-center justify-between gap-2 rounded-[var(--radius-control)] px-2 py-2 text-left hover:bg-surface active:cursor-grabbing"
+                        className="ui-press group flex min-h-[48px] w-full cursor-grab flex-col justify-center gap-0.5 rounded-[var(--radius-control)] px-2 py-1.5 text-left hover:bg-surface active:cursor-grabbing lg:min-h-0"
                       >
                         <span className="flex min-w-0 items-center gap-2">
                           <span
@@ -378,11 +380,11 @@ export function CatalogContent({ onAfterAdd }: CatalogContentProps) {
                             className="h-3 w-3 shrink-0 rounded-[3px] border border-border-strong"
                             style={{ backgroundColor: preset.defaultColor }}
                           />
-                          <span className="truncate text-[0.875rem] font-medium text-ink">
+                          <span className="text-[0.875rem] font-medium leading-snug text-ink">
                             {preset.name[locale]}
                           </span>
                         </span>
-                        <span className="shrink-0 font-mono text-[0.8125rem] tabular-nums text-muted">
+                        <span className="pl-5 font-mono text-[0.8125rem] leading-tight tabular-nums text-muted">
                           {formatDimensions(
                             preset.defaultWidth,
                             preset.defaultDepth,
@@ -405,7 +407,7 @@ export function CatalogContent({ onAfterAdd }: CatalogContentProps) {
           type="button"
           onClick={() => setCustomOpen((prev) => !prev)}
           aria-expanded={customOpen}
-          className="flex w-full items-center justify-between px-3 py-2.5 text-[0.875rem] font-medium text-ink transition-[background-color] ui-ease hover:bg-surface"
+          className="flex min-h-[44px] w-full items-center justify-between px-3 py-2.5 text-[0.875rem] font-medium text-ink transition-[background-color] ui-ease hover:bg-surface lg:min-h-0"
         >
           <span className="flex items-center gap-2">
             <Plus className="h-4 w-4 text-accent" aria-hidden="true" />
@@ -420,6 +422,8 @@ export function CatalogContent({ onAfterAdd }: CatalogContentProps) {
         </button>
 
         <div
+          aria-hidden={!customOpen}
+          inert={!customOpen || undefined}
           className="collapsible ui-ease"
           data-open={customOpen ? 'true' : 'false'}
         >
@@ -487,7 +491,7 @@ export function CatalogContent({ onAfterAdd }: CatalogContentProps) {
                 <div
                   role="radiogroup"
                   aria-label={tr.catalog.customColorLabel}
-                  className="flex flex-wrap gap-1.5"
+                  className="grid grid-cols-8 gap-1.5"
                 >
                   {FURNITURE_COLOR_SWATCHES.map((swatch) => {
                     const selected = customColor === swatch.hex;
@@ -500,7 +504,7 @@ export function CatalogContent({ onAfterAdd }: CatalogContentProps) {
                         aria-label={swatch.label[locale]}
                         title={swatch.label[locale]}
                         onClick={() => setCustomColor(swatch.hex)}
-                        className={`ui-press flex h-6 w-6 items-center justify-center rounded-[var(--radius-inner)] border ${
+                        className={`ui-press flex h-7 w-full items-center justify-center rounded-[var(--radius-inner)] border ${
                           selected
                             ? 'border-accent ring-2 ring-[var(--accent-ring)]'
                             : 'border-border-strong'
@@ -521,7 +525,7 @@ export function CatalogContent({ onAfterAdd }: CatalogContentProps) {
 
               <button
                 type="submit"
-                className="ui-press h-9 w-full rounded-[var(--radius-control)] border border-border-strong bg-surface text-[0.875rem] font-medium text-ink hover:bg-surface-hover"
+                className="ui-press min-h-[44px] lg:min-h-0 h-9 w-full rounded-[var(--radius-control)] border border-border-strong bg-surface text-[0.875rem] font-medium text-ink hover:bg-surface-hover"
               >
                 {tr.catalog.addCustomItem}
               </button>
@@ -535,7 +539,7 @@ export function CatalogContent({ onAfterAdd }: CatalogContentProps) {
 
 export function CatalogSidebar() {
   return (
-    <aside className="hidden w-[268px] shrink-0 flex-col overflow-hidden border-r border-border-subtle bg-panel lg:flex">
+    <aside className="hidden w-[288px] shrink-0 flex-col overflow-hidden border-r border-border-subtle bg-panel lg:flex">
       <CatalogContent />
     </aside>
   );

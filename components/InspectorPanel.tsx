@@ -53,6 +53,7 @@ export interface InspectorPanelProps {
 
 export interface InspectorContentProps extends InspectorPanelProps {
   onCloseMobile?: () => void;
+  hideCloseButton?: boolean;
 }
 
 const DOOR_SWINGS: DoorSwing[] = [
@@ -61,6 +62,8 @@ const DOOR_SWINGS: DoorSwing[] = [
   'out-left',
   'out-right',
 ];
+
+const MAX_PRICE = 1_000_000_000_000;
 
 interface DraftLengthInputProps {
   id: string;
@@ -71,6 +74,16 @@ interface DraftLengthInputProps {
   maxCm: number;
   disabled?: boolean;
   onCommitCm: (nextCm: number) => void;
+}
+
+function parseDraftLengthCm(raw: string, unit: DisplayUnit): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const parsed = parseLengthInput(trimmed, unit);
+  if (parsed !== null) return parsed;
+  const fallbackNum = Number(trimmed.replace(',', '.'));
+  if (!Number.isFinite(fallbackNum)) return null;
+  return displayValueToCm(fallbackNum, unit);
 }
 
 function DraftLengthInput({
@@ -94,9 +107,8 @@ function DraftLengthInput({
   }, [formatted, focused]);
 
   const commit = () => {
-    const parsed =
-      parseLengthInput(draft, unit) ?? displayValueToCm(Number(draft), unit);
-    if (Number.isFinite(parsed)) {
+    const parsed = parseDraftLengthCm(draft, unit);
+    if (parsed !== null && Number.isFinite(parsed)) {
       const clamped = Math.min(maxCm, Math.max(minCm, parsed));
       onCommitCm(clamped);
       setDraft(String(cmToDisplayValue(clamped, unit)));
@@ -153,6 +165,7 @@ interface ItemInspectorProps {
   unit: DisplayUnit;
   onJumpToIssue?: (issue: SpatialIssue) => void;
   onCloseMobile?: () => void;
+  hideCloseButton?: boolean;
 }
 
 function ItemInspector({
@@ -161,6 +174,7 @@ function ItemInspector({
   unit,
   onJumpToIssue,
   onCloseMobile,
+  hideCloseButton,
 }: ItemInspectorProps) {
   const project = useLayoutStore((s) => s.project);
   const updateItem = useLayoutStore((s) => s.updateItem);
@@ -221,7 +235,12 @@ function ItemInspector({
   };
 
   const commitRotation = () => {
-    const parsed = Number(rotationDraft);
+    const trimmed = rotationDraft.trim();
+    if (!trimmed) {
+      setRotationDraft(String(Math.round(item.rotation)));
+      return;
+    }
+    const parsed = Number(trimmed);
     if (!Number.isFinite(parsed)) {
       setRotationDraft(String(Math.round(item.rotation)));
       return;
@@ -232,7 +251,7 @@ function ItemInspector({
   };
 
   const commitPrice = () => {
-    const cleaned = priceDraft.replace(/[\s,]/g, '').trim();
+    let cleaned = priceDraft.replace(/[\s,]/g, '').trim();
     if (!cleaned) {
       if (item.price !== undefined) {
         updateItem(item.id, { price: undefined });
@@ -240,10 +259,15 @@ function ItemInspector({
       setPriceDraft('');
       return;
     }
+    // Support Vietnamese dot-grouped VND numbers like "3.500.000"
+    if (currency === 'VND' && /^\d{1,3}(\.\d{3})+$/.test(cleaned)) {
+      cleaned = cleaned.replace(/\./g, '');
+    }
     const parsed = Number(cleaned);
     if (Number.isFinite(parsed) && parsed >= 0) {
-      updateItem(item.id, { price: parsed });
-      setPriceDraft(String(parsed));
+      const clamped = Math.min(MAX_PRICE, parsed);
+      updateItem(item.id, { price: clamped });
+      setPriceDraft(String(clamped));
     } else {
       setPriceDraft(item.price !== undefined ? String(item.price) : '');
     }
@@ -292,15 +316,17 @@ function ItemInspector({
         <h2 className="text-[0.875rem] font-semibold tracking-[-0.01em] text-ink">
           {tr.inspector.selectedItem}
         </h2>
-        <button
-          type="button"
-          onClick={clearSelection}
-          aria-label={tr.common.close}
-          title={tr.common.close}
-          className="ui-press flex h-7 w-7 items-center justify-center rounded-[var(--radius-inner)] text-muted hover:bg-surface hover:text-ink"
-        >
-          <X className="h-4 w-4" aria-hidden="true" />
-        </button>
+        {!hideCloseButton && (
+          <button
+            type="button"
+            onClick={clearSelection}
+            aria-label={tr.common.close}
+            title={tr.common.close}
+            className="ui-press flex h-7 w-7 items-center justify-center rounded-[var(--radius-inner)] text-muted hover:bg-surface hover:text-ink"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
       </div>
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-3">
@@ -441,7 +467,7 @@ function ItemInspector({
           <div
             role="radiogroup"
             aria-label={tr.inspector.colorLabel}
-            className="flex flex-wrap gap-1.5"
+            className="grid grid-cols-8 gap-1.5"
           >
             {FURNITURE_COLOR_SWATCHES.map((swatch) => {
               const selected =
@@ -455,7 +481,7 @@ function ItemInspector({
                   aria-label={swatch.label[locale]}
                   title={swatch.label[locale]}
                   onClick={() => updateItem(item.id, { color: swatch.hex })}
-                  className={`ui-press flex h-7 w-7 items-center justify-center rounded-[var(--radius-inner)] border ${
+                  className={`ui-press flex h-7 w-full items-center justify-center rounded-[var(--radius-inner)] border ${
                     selected
                       ? 'border-accent ring-2 ring-[var(--accent-ring)]'
                       : 'border-border-strong'
@@ -665,9 +691,14 @@ function ItemInspector({
 interface OpeningInspectorProps {
   opening: WallOpening;
   unit: DisplayUnit;
+  hideCloseButton?: boolean;
 }
 
-function OpeningInspector({ opening, unit }: OpeningInspectorProps) {
+function OpeningInspector({
+  opening,
+  unit,
+  hideCloseButton,
+}: OpeningInspectorProps) {
   const project = useLayoutStore((s) => s.project);
   const updateOpening = useLayoutStore((s) => s.updateOpening);
   const removeOpening = useLayoutStore((s) => s.removeOpening);
@@ -715,15 +746,17 @@ function OpeningInspector({ opening, unit }: OpeningInspectorProps) {
         <h2 className="text-[0.875rem] font-semibold tracking-[-0.01em] text-ink">
           {tr.inspector.openingKindNames[opening.kind]}
         </h2>
-        <button
-          type="button"
-          onClick={clearSelection}
-          aria-label={tr.common.close}
-          title={tr.common.close}
-          className="ui-press flex h-7 w-7 items-center justify-center rounded-[var(--radius-inner)] text-muted hover:bg-surface hover:text-ink"
-        >
-          <X className="h-4 w-4" aria-hidden="true" />
-        </button>
+        {!hideCloseButton && (
+          <button
+            type="button"
+            onClick={clearSelection}
+            aria-label={tr.common.close}
+            title={tr.common.close}
+            className="ui-press flex h-7 w-7 items-center justify-center rounded-[var(--radius-inner)] text-muted hover:bg-surface hover:text-ink"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
       </div>
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-3">
@@ -841,6 +874,7 @@ export function InspectorContent({
   issues,
   onJumpToIssue,
   onCloseMobile,
+  hideCloseButton,
 }: InspectorContentProps) {
   const project = useLayoutStore((s) => s.project);
 
@@ -879,12 +913,19 @@ export function InspectorContent({
         unit={project.unit}
         onJumpToIssue={onJumpToIssue}
         onCloseMobile={onCloseMobile}
+        hideCloseButton={hideCloseButton}
       />
     );
   }
 
   if (selectedOpening) {
-    return <OpeningInspector opening={selectedOpening} unit={project.unit} />;
+    return (
+      <OpeningInspector
+        opening={selectedOpening}
+        unit={project.unit}
+        hideCloseButton={hideCloseButton}
+      />
+    );
   }
 
   const floorAreaCm2 = getBoundaryAreaCm2(activeVariant.boundary);

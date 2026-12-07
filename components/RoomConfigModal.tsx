@@ -15,7 +15,7 @@ import {
 import { getActiveVariant, useLayoutStore } from '@/store/useLayoutStore';
 import { useUiStore } from '@/store/useUiStore';
 
-const MIN_ROOM_CM = 150;
+const MIN_ROOM_CM = 120;
 const MAX_ROOM_CM = 2000;
 const MIN_CUT_CM = 40;
 const MIN_REMAINING_WALL_CM = 80;
