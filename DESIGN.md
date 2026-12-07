@@ -1,153 +1,82 @@
-# room.exe — Design System (`DESIGN.md`)
+# room.exe Design System (`DESIGN.md`)
 
-Visual Direction: **Architectural Blueprint ("Kiến trúc xanh lam")**  
-Crafted for a local-first 2D room and desk layout workbench where real-world geometry, clear clearance feedback, and drafting precision lead the interface.
+## Direction & Dials
 
----
+- **Visual World**: Cozy Slice-of-Life Anime Diorama (Ghibli / Makoto Shinkai golden-hour studio).
+- **Mode**: Interactive 3D Anime Room Decorator (Operate + Experience), full-bleed 100% viewport 3D stage with airy floating HUD panels.
+- **Dials**: `ENERGY 2` / `RHYTHM 2` / `MOTION 2`.
+- **Palette Discipline**: 2 warm neutrals + 1 deliberate Persimmon/Vermilion accent; Crimson and Ochre Amber reserved strictly for spatial errors and clearance warnings.
+- **Anti-Slop Rules**: Sentence-case bilingual VI/EN copy, zero em-dashes, zero decorative badges, zero nested bordered card cages, zero `transition-all`.
 
-## 1. Visual Principles
+## Colors
 
-1. **Workspace first, zero marketing chrome:** The application opens directly into an active 2D floor plan canvas with preloaded furniture so users can drag, measure, and compare layouts within two seconds.
-2. **Drafting-table restraint:** Cool architectural stone surfaces in light mode and deep drafting ink in dark mode keep the eye on the floor plan. One deliberate Cobalt accent guides selection and primary actions.
-3. **Semantic status discipline:** Crimson and amber are reserved strictly for real spatial errors (`OUT_OF_BOUNDS`, `ITEM_OVERLAP`, `DOOR_SWING_BLOCKED`) and clearance/walkway warnings (`CLEARANCE_BLOCKED`, `NARROW_WALKWAY`), never used as decorative accents.
-4. **No AI slop:** Sentence-case UI labels, no pre-heading kickers/eyebrows, no decorative chips or badges, no nested bordered card cages, and real copy in both Vietnamese and English.
+HUD components consume CSS custom properties from `app/globals.css` and Tailwind v4 `@theme inline` aliases. `<html>` carries `data-theme="light" | "dark"` and `.dark` (`morning` and `afternoon` map to Daylight HUD; `night` maps to Twilight Night HUD). All text/control pairs verified >= 4.5:1 WCAG AA.
 
----
+### Daylight HUD (`morning` & `afternoon`)
 
-## 2. Color Tokens (WCAG AA >= 4.5:1)
-
-All components consume CSS custom properties from `app/globals.css` (and their Tailwind v4 `@theme inline` aliases). Theme state is applied on `<html>` via both `class="dark"` and `data-theme="dark" | "light"` (stored in `localStorage` under `room-exe-theme`).
-
-### Light Mode (Cool Drafting Stone)
-
-| Token | Value | Usage | Contrast Note |
+| Token | Value | Role | Contrast |
 | :--- | :--- | :--- | :--- |
-| `--bg-canvas` | `#F7F8FA` | Outer canvas & drafting backdrop | Base |
-| `--bg-panel` | `#FFFFFF` | TopBar, Sidebar, Inspector, Modals | Elevated surface |
-| `--bg-surface` | `#EFF2F6` | Secondary controls, inputs, grouped rows | Subtle separation |
-| `--bg-surface-hover` | `#E5E9F0` | Hover state for subtle controls | Clear affordance |
-| `--text-primary` | `#0F172A` | Primary headings, labels, item names | 17.8:1 on `#FFFFFF` |
-| `--text-muted` | `#475569` | Secondary labels, dimensions, hints | 7.5:1 on `#FFFFFF`, 6.6:1 on `#EFF2F6` |
-| `--border-subtle` | `#E2E8F0` | Hairline panel dividers and input edges | Clean architectural line |
-| `--border-strong` | `#CBD5E1` | Active input borders and framing rules | Clear boundary |
-| `--canvas-floor` | `#FFFFFF` | Interior floor fill of room boundary | High figure-ground contrast |
-| `--canvas-wall` | `#1E293B` | Architectural wall stroke & fill | Crisp blueprint line |
-| `--canvas-grid-minor` | `#E8EDF3` | Fine grid lines (`5 cm` / `10 cm`) | Non-intrusive |
-| `--canvas-grid-major` | `#CFD8E3` | Major grid lines (`50 cm` / `100 cm`) | Structural rhythm |
-| `--canvas-desk-surface` | `#F4EFE6` | Desk surface fill in `desk` mode | Subtle warm drafting wood |
-| `--accent` | `#1D4ED8` | Cobalt accent text, icons, selection stroke | 7.1:1 on `#FFFFFF` |
-| `--accent-solid` | `#1D4ED8` | Primary CTA button fill | 7.1:1 with `#FFFFFF` text |
-| `--accent-solid-hover` | `#1E40AF` | Primary CTA hover fill | 9.3:1 with `#FFFFFF` text |
-| `--accent-fg` | `#FFFFFF` | Foreground on `--accent-solid` | High contrast |
-| `--accent-soft` | `rgba(29, 78, 216, 0.10)` | Active tab tint & selection halo | Subtle highlight |
-| `--accent-ring` | `rgba(29, 78, 216, 0.35)` | `focus-visible` outline halo | Keyboard clarity |
+| `--bg-canvas` | `#EFE7D8` | Warm sunlit stage backdrop | Base |
+| `--bg-panel` | `#FCFBF8` | Washi-Ivory floating HUD panels | Surface 1 |
+| `--bg-surface` | `#F4EFE6` | Warm cream inputs, controls, rows | Surface 2 |
+| `--bg-surface-hover` | `#EAE2D4` | Hover fill for subtle controls | State |
+| `--text-primary` | `#1E1B2E` | Deep indigo-ink primary text | 16.2:1 / 14.7:1 |
+| `--text-muted` | `#524E66` | Muted slate-ink secondary copy | 7.7:1 / 6.9:1 |
+| `--border-subtle` | `#DFD9CE` | Warm hairline dividers | Rule |
+| `--border-strong` | `#C8BEB0` | Active borders and framing | Boundary |
+| `--accent` | `#C2411D` | Anime Persimmon text, icons, focus | 5.0:1 / 4.5:1 |
+| `--accent-solid` | `#C2411D` | Primary CTA fill (`#FFFFFF` fg) | 5.2:1 |
+| `--accent-solid-hover` | `#A63516` | Primary CTA hover (`#FFFFFF` fg) | 6.7:1 |
+| `--accent-soft` | `#FCEEE8` | Active pill and selection tint | 4.6:1 w/ accent |
+| `--status-error-text` | `#C81E3A` | Spatial error (Crimson) | 5.5:1 / 4.7:1 soft |
+| `--status-warning-text` | `#9A4A06` | Clearance warning (Ochre) | 6.1:1 / 5.1:1 soft |
+| `--status-success` | `#166534` | Confirmation state | 6.9:1 |
 
-### Dark Mode (Deep Architectural Ink)
+### Twilight Night HUD (`night` / `.dark` / `[data-theme="dark"]`)
 
-| Token | Value | Usage | Contrast Note |
+| Token | Value | Role | Contrast |
 | :--- | :--- | :--- | :--- |
-| `--bg-canvas` | `#0F141B` | Outer canvas & drafting backdrop | Deep ink base |
-| `--bg-panel` | `#161D27` | TopBar, Sidebar, Inspector, Modals | Elevated surface |
-| `--bg-surface` | `#1E2736` | Secondary controls, inputs, grouped rows | Clear step from panel |
-| `--bg-surface-hover` | `#263245` | Hover state for subtle controls | Clear affordance |
-| `--text-primary` | `#F1F5F9` | Primary headings, labels, item names | 15.8:1 on `#161D27` |
-| `--text-muted` | `#94A3B8` | Secondary labels, dimensions, hints | 6.3:1 on `#161D27`, 5.4:1 on `#1E2736` |
-| `--border-subtle` | `#253041` | Hairline panel dividers and input edges | Subtle ink rule |
-| `--border-strong` | `#36455B` | Active input borders and framing rules | Clear boundary |
-| `--canvas-floor` | `#131A24` | Interior floor fill of room boundary | Low glare drafting floor |
-| `--canvas-wall` | `#CBD5E1` | Architectural wall stroke & fill | Crisp blueprint line |
-| `--canvas-grid-minor` | `#1A2330` | Fine grid lines | Non-intrusive |
-| `--canvas-grid-major` | `#263347` | Major grid lines | Structural rhythm |
-| `--canvas-desk-surface` | `#1F2630` | Desk surface fill in `desk` mode | Muted slate-wood surface |
-| `--accent` | `#60A5FA` | Cobalt accent text, icons, selection stroke | 7.5:1 on `#161D27` |
-| `--accent-solid` | `#2563EB` | Primary CTA button fill | 5.17:1 with `#FFFFFF` text |
-| `--accent-solid-hover` | `#1D4ED8` | Primary CTA hover fill | 7.1:1 with `#FFFFFF` text |
-| `--accent-fg` | `#FFFFFF` | Foreground on `--accent-solid` | WCAG AA compliant |
-| `--accent-soft` | `rgba(96, 165, 250, 0.14)` | Active tab tint & selection halo | Subtle highlight |
-| `--accent-ring` | `rgba(96, 165, 250, 0.42)` | `focus-visible` outline halo | Keyboard clarity |
+| `--bg-canvas` | `#121626` | Deep anime twilight backdrop | Base |
+| `--bg-panel` | `#1A2033` | Deep Twilight Ink HUD panels | Surface 1 |
+| `--bg-surface` | `#232B42` | Elevated twilight controls | Surface 2 |
+| `--bg-surface-hover` | `#2C3654` | Hover fill for dark controls | State |
+| `--text-primary` | `#F4F1EA` | Moonlight primary text | 14.3:1 / 12.5:1 |
+| `--text-muted` | `#B4BCD4` | Lavender-slate secondary copy | 8.5:1 / 7.4:1 |
+| `--border-subtle` | `#323D5C` | Indigo-ink hairline dividers | Rule |
+| `--border-strong` | `#45537A` | Active input borders | Boundary |
+| `--accent` | `#FF8E63` | Warm lantern text, icons, focus | 7.2:1 / 6.2:1 |
+| `--accent-solid` | `#C8451F` | Primary CTA fill (`#FFFFFF` fg) | 4.85:1 |
+| `--accent-solid-hover` | `#B23A18` | Primary CTA hover (`#FFFFFF` fg) | 6.0:1 |
+| `--accent-soft` | `rgba(255,142,99,0.16)` | Active pill and selection tint | 5.4:1 w/ accent |
+| `--status-error-text` | `#FB7185` | Spatial error | 6.0:1 / 4.7:1 soft |
+| `--status-warning-text` | `#FBBF24` | Clearance warning | 9.7:1 / 6.9:1 soft |
+| `--status-success` | `#4ADE80` | Confirmation state | 9.3:1 |
 
-### Semantic Status & Drafting Overlay Tokens
+## Typography
 
-| Token | Light | Dark | Purpose |
-| :--- | :--- | :--- | :--- |
-| `--status-error` | `#DC2626` | `#F87171` | Overlap, out-of-bounds, door swing collision stroke |
-| `--status-error-text` | `#B91C1C` | `#FCA5A5` | Error label text (WCAG AA on panels) |
-| `--status-error-soft` | `rgba(220, 38, 38, 0.12)` | `rgba(248, 113, 113, 0.16)` | Error fill highlight |
-| `--status-warning` | `#D97706` | `#FBBF24` | Narrow walkway (`< 60 cm`) & blocked clearance stroke |
-| `--status-warning-text` | `#92400E` | `#FCD34D` | Warning label text (WCAG AA >= 6.1:1 on panels & soft tint) |
-| `--status-warning-soft` | `rgba(217, 119, 6, 0.14)` | `rgba(251, 191, 36, 0.16)` | Warning fill highlight |
-| `--status-success` | `#166534` | `#4ADE80` | Link copied / PNG exported confirmation (WCAG AA >= 6.0:1) |
-| `--status-success-soft` | `rgba(21, 128, 61, 0.12)` | `rgba(74, 222, 128, 0.15)` | Success toast surface |
-| `--item-fill-neutral` | `#F8FAFC` | `#1E2736` | Default architectural furniture base fill |
-| `--item-stroke` | `#334155` | `#CBD5E1` | Furniture technical outline |
-| `--clearance-fill` | `rgba(29, 78, 216, 0.08)` | `rgba(96, 165, 250, 0.12)` | Translucent clearance zone fill |
-| `--clearance-stroke` | `rgba(29, 78, 216, 0.45)` | `rgba(96, 165, 250, 0.55)` | Dashed clearance outline |
-| `--snap-guide` | `#1D4ED8` | `#60A5FA` | Smart alignment guide line during drag |
-| `--measure-line` | `#475569` | `#94A3B8` | Distance dimension lines on canvas |
+- **Sans (`--font-sans`)**: `Be Vietnam Pro` (`400`–`700`, Latin + Vietnamese) for bilingual HUD controls.
+- **Mono (`--font-mono`)**: `JetBrains Mono` (`400`, `500`) strictly for tabular `cm` / `m²` / `ft` readouts and prices (`.tabular-nums`). Never used for prose.
+- **Scale**: `--text-heading` `16px`, `--text-body` `14px`, `--text-sm` `13px`. Zero sub-`13px` labels above the fold.
 
----
+## Surfaces & Components
 
-## 3. Typography
+- **Full-Bleed Stage**: 3D canvas occupies `100vw x 100dvh`; floating HUD uses `.hud-surface` (`--hud-glass`, `12px` blur, `--shadow-panel`).
+- **Floating Chrome**: Airy TopBar (`56px`), collapsible left Catalog / Finishes / GLB dock (`280px` desktop, bottom sheet mobile), contextual Quick-Swap card on selection.
+- **Nested Radii**: `--radius-panel` `14px`, `--radius-control` `10px`, `--radius-inner` `7px`, `--radius-chip` `6px`.
+- **Ergonomics**: Global `cursor: pointer` on enabled controls, `2px` `--accent` `:focus-visible` ring, themed `::selection`, `caret-color`, slender scrollbars, >= `44x44px` mobile tap targets.
 
-Two font families loaded via `next/font/google`:
+## 3D Anime Shading & Lighting
 
-- **Primary Sans (`--font-sans`):** `Be Vietnam Pro` (`400`, `500`, `600`, `700`, Latin + Vietnamese) — sharp diacritics for bilingual VI/EN workspace chrome.
-- **Technical Mono (`--font-mono`):** `JetBrains Mono` (`400`, `500`) — strictly for technical `cm` / `m` / `ft/in` measurements, coordinate readouts, and area readouts. Never used for decorative prose.
+- **Cel-Shading**: `MeshToonMaterial` with 3-step nearest-filtered gradient maps, crisp dark-ink outlines (`#231F32` daylight, `#101322` night), real-time soft PCF shadows on `cm`-scaled procedural meshes and uploaded `.glb`/`.gltf` models.
+- **3 Lighting Moods**:
+  - `afternoon` (default): Golden-hour directional sun (`#FFBE76`) + volumetric window shafts, indigo-lavender fill (`#8B8CC7`), sky `#F2DEC4`.
+  - `morning`: Cerulean daylight (`#FFF7E8` key, `#B9DCFF` hemisphere fill), crisp soft shadows, sky `#DCEEFF`.
+  - `night`: Deep twilight ambient (`#2A3562`), moonlight rim (`#8AA4FF`), glowing lamps & screens (`#FFB463` point lights + emissive materials), sky `#121626`.
+- **Smart Auto-Cutaway**: Camera-facing walls smoothly cut away for 360-degree visibility across `diorama`, `eye-level`, and `top-down` presets.
 
-### Scale (3-size body discipline, zero `< 13px` above the fold)
+## Motion
 
-| Token | Size | Line Height | Usage |
-| :--- | :--- | :--- | :--- |
-| `--text-heading` | `1rem` (`16px`) | `1.35` | Modal titles, section headings (`font-semibold`, `tracking: -0.015em`) |
-| `--text-body` | `0.875rem` (`14px`) | `1.5` | Buttons, inputs, catalog items, body prose |
-| `--text-sm` | `0.8125rem` (`13px`) | `1.4` | Secondary hints, inspector metadata, unit labels |
-| Brand wordmark (`room.exe`) | `1.0625rem` (`17px`) | `1.2` | TopBar brand mark (`font-bold`, `tracking: -0.025em`) — exempt from body scale |
-
-Rules:
-- Apply `font-variant-numeric: tabular-nums` (`.tabular-nums`) to all measurements, prices, zoom percentages, and dimension inputs.
-- Use sentence case for all UI labels and headers (avoid tracked-out `ALL CAPS` micro-labels).
-- Apply `text-wrap: balance` to modal and empty-state headings.
-
----
-
-## 4. Radii, Spacing & Elevation
-
-### Nested Corner Rule (`inner = outer - padding`)
-
-- `--radius-panel`: `12px` (modals, floating canvas bars, mobile bottom sheets)
-- `--radius-control`: `8px` (buttons, text/number inputs, segmented control shells)
-- `--radius-inner`: `6px` (active pill inside a `p-0.5` / `2px` segmented control, compact icon buttons inside panels)
-- `--radius-chip`: `4px` (canvas dimension readouts)
-
-### Layout Rhythm
-
-- TopBar height: `56px` (`3.5rem`), single-line desktop chrome.
-- Left Catalog Sidebar: `272px` (`17rem`) on `lg+` (`>= 1024px`).
-- Right Inspector Panel: `296px` (`18.5rem`) on `lg+` (`>= 1024px`).
-- Mobile (`< 1024px`): 2 sidebars collapse into smooth bottom sheets / drawers with minimum `44×44px` tap targets.
-- Group related controls with spacing and `1px` `--border-subtle` dividers rather than nested bordered cards.
-
----
-
-## 5. Motion & Reduced-Motion Architecture
-
-All transitions specify explicit GPU-composited properties (`transform`, `opacity`, `clip-path`, or `background-color`/`color`/`border-color` on buttons). Never use `transition: all` / `transition-all`.
-
-| Token | Value | Purpose |
-| :--- | :--- | :--- |
-| `--ease-out-smooth` | `cubic-bezier(0.22, 1, 0.36, 1)` | Entrances, modals, drawers, toggles, tooltips |
-| `--ease-in-out` | `cubic-bezier(0.65, 0, 0.35, 1)` | On-screen position/layout morphs |
-| `--dur-fast` | `150ms` | Hover states, press feedback, exit transitions (~20% faster than enter) |
-| `--dur-base` | `240ms` | Segmented toggles, popovers, tooltips, tabs |
-| `--dur-slow` | `380ms` | Accordions, collapsible sections, mobile sheets |
-| `--press-scale` | `0.97` | Active button press feedback |
-| `--popover-scale` | `0.95` | Popover/modal initial entrance scale |
-
-### Direct Manipulation Rule (Canvas)
-Furniture dragging, rotating, resizing, and canvas panning follow pointer coordinates **1:1 with zero CSS easing lag**.
-
-### Instant Theme Switch
-When toggling light/dark mode, add `.theme-switching` to `<html>` for one animation frame (`requestAnimationFrame` -> `requestAnimationFrame` remove). CSS freezes all transitions via `html.theme-switching *:not(.theme-icon)` while allowing `.theme-icon` (Sun/Moon swap) to crossfade and rotate cleanly over `300ms var(--ease-out-smooth)`.
-
-### Scoped `prefers-reduced-motion: reduce`
-Ambient animations and scroll behavior are suppressed under `prefers-reduced-motion: reduce`, while explicit user-triggered `.ui-ease` controls (toggles, drawers, accordions, tooltips) retain smooth ease-out feedback. Never apply `motion-reduce:transition-none` to `.ui-ease` elements.
+- **Explicit Properties Only**: Transition `transform`, `opacity`, `clip-path`, `background-color`, `color`, `border-color`. Never use `transition-all`.
+- **Tokens**: `--ease-out-smooth` `cubic-bezier(0.22, 1, 0.36, 1)`, `--dur-fast` `150ms`, `--dur-base` `240ms`, `--dur-slow` `380ms`, `--press-scale` `0.97`, `--popover-scale` `0.95`.
+- **Direct 3D Drag**: Floor pointer raycasts move items 1:1 with zero lag while OrbitControls auto-locks.
+- **Theme & Reduced Motion**: `.theme-switching` freezes surface transitions for one frame while `.theme-icon` animates. Scoped `prefers-reduced-motion: reduce` suppresses ambient motion while preserving `.ui-ease` disclosures.

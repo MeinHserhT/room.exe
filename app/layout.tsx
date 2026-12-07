@@ -17,17 +17,17 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'room.exe | 2D Room & Layout Planner',
+  title: 'room.exe | 3D Anime Room Builder',
   description:
-    'Plan room layouts to real centimeter scale, check door clearances and walkways, compare layout variants, and export high-resolution blueprints directly in your browser.',
+    'Design and decorate real centimeter-scale rooms in an interactive 3D anime diorama with cel-shaded furniture, quick style swaps, custom GLB uploads, and real-time lighting moods.',
 };
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#F7F8FA' },
-    { media: '(prefers-color-scheme: dark)', color: '#0F141B' },
+    { media: '(prefers-color-scheme: light)', color: '#EFE7D8' },
+    { media: '(prefers-color-scheme: dark)', color: '#121626' },
   ],
 };
 

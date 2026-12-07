@@ -44,6 +44,32 @@ export interface ItemClearance {
   right?: number;
 }
 
+export type LightingMood = 'morning' | 'afternoon' | 'night';
+export type CameraPreset = 'diorama' | 'eye-level' | 'top-down';
+export type FloorFinishId =
+  | 'warm-oak'
+  | 'herringbone-birch'
+  | 'tatami-mat'
+  | 'cream-tile'
+  | 'walnut-plank';
+export type WallFinishId =
+  | 'washi-cream'
+  | 'sunlit-peach'
+  | 'sage-mist'
+  | 'sky-plaster'
+  | 'soft-slate';
+
+export interface RoomStyle {
+  floorFinish: FloorFinishId;
+  wallFinish: WallFinishId;
+  lightingMood: LightingMood;
+}
+
+export interface FurnitureStyleOption {
+  id: string;
+  name: Record<Locale, string>;
+}
+
 export interface PlacedItem {
   id: string;
   presetId: string; // 'bed-160', 'desk-140', 'monitor-27', 'custom'...
@@ -53,9 +79,13 @@ export interface PlacedItem {
   y: number; // top-left y before rotation (cm)
   width: number; // front width (cm)
   depth: number; // depth (cm)
+  height?: number; // vertical height (cm) for 3D rendering
   rotation: number; // degrees: 0..359 (prefer 90deg multiples, free rotation allowed)
   clearance?: ItemClearance;
   color: string; // semantic token key or valid hex color
+  styleVariant?: string; // 3D anime furniture design variant id
+  customModelId?: string; // id referencing user-uploaded .glb/.gltf model
+  customModelName?: string; // display filename for custom .glb/.gltf model
   price?: number; // price in project currency
   link?: string; // product URL (http/https only)
   note?: string;
@@ -69,6 +99,7 @@ export interface LayoutVariant {
   boundary: BoundaryShape;
   openings: WallOpening[];
   items: PlacedItem[];
+  roomStyle?: RoomStyle;
 }
 
 export interface LayoutProject {
@@ -90,11 +121,13 @@ export interface CatalogPreset {
   name: Record<Locale, string>;
   defaultWidth: number; // cm
   defaultDepth: number; // cm
+  defaultHeight?: number; // vertical height (cm) for 3D rendering
   minWidth: number;
   minDepth: number;
   clearance?: ItemClearance;
   defaultColor: string;
-  svgKind: string; // key for detailed 2D SVG rendering in FloorCanvas
+  svgKind: string; // key for furniture model / icon rendering
+  styleVariants?: FurnitureStyleOption[];
   nonBlocking?: boolean; // floor rugs or mats rendered beneath furniture without collisions
 }
 
