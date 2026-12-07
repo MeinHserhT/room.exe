@@ -424,8 +424,8 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     catalog: {
       title: 'Thư viện đồ',
       furnitureTab: 'Nội thất',
-      finishesTab: 'Sàn & Tường',
-      upload3dTab: 'Tải 3D (.glb)',
+      finishesTab: 'Sàn & tường',
+      upload3dTab: 'Tải .glb',
       collapseDrawer: 'Thu gọn thư viện',
       expandDrawer: 'Mở thư viện',
       searchPlaceholder: 'Tìm giường, tủ, bàn...',
@@ -826,8 +826,8 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     catalog: {
       title: 'Furniture',
       furnitureTab: 'Furniture',
-      finishesTab: 'Floor & Walls',
-      upload3dTab: 'Upload 3D (.glb)',
+      finishesTab: 'Room',
+      upload3dTab: '3D (.glb)',
       collapseDrawer: 'Collapse catalog',
       expandDrawer: 'Open catalog',
       searchPlaceholder: 'Search bed, desk, wardrobe...',

@@ -227,7 +227,7 @@ export function BudgetSummaryModal() {
             type="button"
             onClick={() => setActiveModal(null)}
             aria-label={tr.common.close}
-            className="ui-press flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-muted hover:bg-surface hover:text-ink"
+            className="ui-press flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-muted hover:bg-surface hover:text-ink lg:h-8 lg:w-8"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -254,7 +254,7 @@ export function BudgetSummaryModal() {
               role="radio"
               aria-checked={currency === 'VND'}
               onClick={() => setCurrency('VND')}
-              className={`h-8 rounded-[var(--radius-inner)] px-3 text-[0.8125rem] font-medium transition-[background-color,color] ui-ease ${
+              className={`min-h-[44px] rounded-[var(--radius-inner)] px-3 text-[0.8125rem] font-medium transition-[background-color,color] ui-ease lg:min-h-0 lg:h-8 ${
                 currency === 'VND'
                   ? 'bg-panel text-ink shadow-[var(--shadow-sm)]'
                   : 'text-muted hover:text-ink'
@@ -267,7 +267,7 @@ export function BudgetSummaryModal() {
               role="radio"
               aria-checked={currency === 'USD'}
               onClick={() => setCurrency('USD')}
-              className={`h-8 rounded-[var(--radius-inner)] px-3 text-[0.8125rem] font-medium transition-[background-color,color] ui-ease ${
+              className={`min-h-[44px] rounded-[var(--radius-inner)] px-3 text-[0.8125rem] font-medium transition-[background-color,color] ui-ease lg:min-h-0 lg:h-8 ${
                 currency === 'USD'
                   ? 'bg-panel text-ink shadow-[var(--shadow-sm)]'
                   : 'text-muted hover:text-ink'
@@ -373,7 +373,7 @@ export function BudgetSummaryModal() {
               type="button"
               disabled={rows.length === 0}
               onClick={handleCopyMarkdown}
-              className="ui-press inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-3 text-[0.8125rem] font-medium text-ink hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-45"
+              className="ui-press inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-3 text-[0.8125rem] font-medium text-ink hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-45 lg:min-h-0 lg:h-9"
             >
               <Copy className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{tr.budget.copyMarkdown}</span>
@@ -383,7 +383,7 @@ export function BudgetSummaryModal() {
               type="button"
               disabled={rows.length === 0}
               onClick={handleCopyCsv}
-              className="ui-press inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-3 text-[0.8125rem] font-medium text-ink hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-45"
+              className="ui-press inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-3 text-[0.8125rem] font-medium text-ink hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-45 lg:min-h-0 lg:h-9"
             >
               <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{tr.budget.copyCsv}</span>

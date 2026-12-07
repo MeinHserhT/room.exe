@@ -242,8 +242,8 @@ function drawWoodPlanks(
 
 function drawHerringboneBirch(ctx: CanvasRenderingContext2D, size: number): void {
   const rng = makeRng(4201);
-  const tones = ['#EFE4D2', '#E8DAC4', '#E2D2B8', '#F2E9DA'];
-  ctx.fillStyle = '#EAE0CE';
+  const tones = ['#E2CBA9', '#D6BC96', '#EAD7BA', '#CCB088'];
+  ctx.fillStyle = '#DCC4A0';
   ctx.fillRect(0, 0, size, size);
 
   const step = 64;
@@ -263,20 +263,20 @@ function drawHerringboneBirch(ctx: CanvasRenderingContext2D, size: number): void
 
       for (let sub = 0; sub < 2; sub++) {
         const sy = sub * plankH - plankH * 0.5;
-        ctx.fillStyle = tones[Math.floor(rng() * tones.length)] ?? '#EAE0CE';
+        ctx.fillStyle = tones[Math.floor(rng() * tones.length)] ?? '#DCC4A0';
         ctx.fillRect(-plankW * 0.5, sy, plankW, plankH);
 
         // Subtle grain stroke
-        ctx.strokeStyle = 'rgba(130, 108, 86, 0.14)';
-        ctx.lineWidth = 1;
+        ctx.strokeStyle = 'rgba(110, 84, 58, 0.22)';
+        ctx.lineWidth = 1.2;
         ctx.beginPath();
         ctx.moveTo(-plankW * 0.45, sy + plankH * 0.45);
         ctx.lineTo(plankW * 0.45, sy + plankH * 0.55);
         ctx.stroke();
 
         // Crisp ink parquet seam
-        ctx.strokeStyle = 'rgba(44, 38, 56, 0.22)';
-        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = 'rgba(44, 38, 56, 0.36)';
+        ctx.lineWidth = 2;
         ctx.strokeRect(-plankW * 0.5, sy, plankW, plankH);
       }
 
@@ -289,13 +289,13 @@ function drawHerringboneBirch(ctx: CanvasRenderingContext2D, size: number): void
 function drawTatamiMat(ctx: CanvasRenderingContext2D, size: number): void {
   const rng = makeRng(7711);
   const half = size / 2;
-  const border = 14;
+  const border = 20;
 
-  // Two interlocking tatami panels per tile
+  // Interlocking authentic Japanese tatami panels with woven rush (igusa)
   const panels = [
-    { x: 0, y: 0, w: size, h: half, horizontalWeave: true, base: '#CBCB96' },
-    { x: 0, y: half, w: half, h: half, horizontalWeave: false, base: '#C3C58D' },
-    { x: half, y: half, w: half, h: half, horizontalWeave: false, base: '#CFD09E' },
+    { x: 0, y: 0, w: size, h: half, horizontalWeave: true, base: '#B2BE6E' },
+    { x: 0, y: half, w: half, h: half, horizontalWeave: false, base: '#A6B362' },
+    { x: half, y: half, w: half, h: half, horizontalWeave: false, base: '#BCC67A' },
   ];
 
   for (const p of panels) {
@@ -307,41 +307,41 @@ function drawTatamiMat(ctx: CanvasRenderingContext2D, size: number): void {
     if (p.horizontalWeave) {
       for (let ly = p.y; ly < p.y + p.h; ly += step) {
         ctx.fillStyle =
-          rng() > 0.5 ? 'rgba(92, 98, 56, 0.11)' : 'rgba(255, 252, 224, 0.12)';
-        ctx.fillRect(p.x, ly, p.w, 1.5);
+          rng() > 0.5 ? 'rgba(64, 78, 34, 0.18)' : 'rgba(255, 252, 214, 0.16)';
+        ctx.fillRect(p.x, ly, p.w, 1.6);
       }
     } else {
       for (let lx = p.x; lx < p.x + p.w; lx += step) {
         ctx.fillStyle =
-          rng() > 0.5 ? 'rgba(92, 98, 56, 0.11)' : 'rgba(255, 252, 224, 0.12)';
-        ctx.fillRect(lx, p.y, 1.5, p.h);
+          rng() > 0.5 ? 'rgba(64, 78, 34, 0.18)' : 'rgba(255, 252, 214, 0.16)';
+        ctx.fillRect(lx, p.y, 1.6, p.h);
       }
     }
 
-    // Authentic dark indigo-forest fabric heri borders along long edges
-    ctx.fillStyle = '#2B3A4A';
+    // Authentic dark indigo-navy fabric heri borders along long edges
+    ctx.fillStyle = '#22314A';
     if (p.horizontalWeave) {
       ctx.fillRect(p.x, p.y, p.w, border);
       ctx.fillRect(p.x, p.y + p.h - border, p.w, border);
-      // Tiny diamond stitch detail
-      ctx.fillStyle = 'rgba(218, 205, 168, 0.4)';
+      // Gold-cream diamond stitch detail
+      ctx.fillStyle = 'rgba(228, 212, 166, 0.52)';
       for (let dx = p.x + 8; dx < p.x + p.w; dx += 18) {
-        ctx.fillRect(dx, p.y + border * 0.42, 4, 2.5);
-        ctx.fillRect(dx, p.y + p.h - border * 0.58, 4, 2.5);
+        ctx.fillRect(dx, p.y + border * 0.42, 5, 3);
+        ctx.fillRect(dx, p.y + p.h - border * 0.58, 5, 3);
       }
     } else {
       ctx.fillRect(p.x, p.y, border, p.h);
       ctx.fillRect(p.x + p.w - border, p.y, border, p.h);
-      ctx.fillStyle = 'rgba(218, 205, 168, 0.4)';
+      ctx.fillStyle = 'rgba(228, 212, 166, 0.52)';
       for (let dy = p.y + 8; dy < p.y + p.h; dy += 18) {
-        ctx.fillRect(p.x + border * 0.42, dy, 2.5, 4);
-        ctx.fillRect(p.x + p.w - border * 0.58, dy, 2.5, 4);
+        ctx.fillRect(p.x + border * 0.42, dy, 3, 5);
+        ctx.fillRect(p.x + p.w - border * 0.58, dy, 3, 5);
       }
     }
 
     // Crisp outer ink mat outline
-    ctx.strokeStyle = 'rgba(44, 38, 56, 0.38)';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(26, 24, 38, 0.52)';
+    ctx.lineWidth = 2.5;
     ctx.strokeRect(p.x + 1, p.y + 1, p.w - 2, p.h - 2);
   }
 }
@@ -350,12 +350,12 @@ function drawCreamTile(ctx: CanvasRenderingContext2D, size: number): void {
   const rng = makeRng(3312);
   const cells = 4;
   const cell = size / cells;
-  const tones = ['#F2ECE2', '#EDE5D9', '#F5EFE7', '#EAE1D4'];
+  const tones = ['#ECE4D6', '#E4DAC8', '#F2EBE0', '#DFD4C0'];
 
-  ctx.fillStyle = '#DFD5C8';
+  ctx.fillStyle = '#B8AA96';
   ctx.fillRect(0, 0, size, size);
 
-  const grout = 4;
+  const grout = 6;
   for (let r = 0; r < cells; r++) {
     for (let c = 0; c < cells; c++) {
       const x = c * cell + grout * 0.5;
@@ -363,21 +363,21 @@ function drawCreamTile(ctx: CanvasRenderingContext2D, size: number): void {
       const w = cell - grout;
       const h = cell - grout;
 
-      ctx.fillStyle = tones[Math.floor(rng() * tones.length)] ?? '#F2ECE2';
+      ctx.fillStyle = tones[Math.floor(rng() * tones.length)] ?? '#ECE4D6';
       ctx.fillRect(x, y, w, h);
 
       // Soft ceramic highlight glaze corner
-      ctx.fillStyle = 'rgba(255, 255, 250, 0.35)';
+      ctx.fillStyle = 'rgba(255, 255, 250, 0.4)';
       ctx.fillRect(x + 3, y + 3, w - 6, 6);
 
       // Subtle warm stoneware speckles
-      ctx.fillStyle = 'rgba(130, 114, 98, 0.08)';
-      for (let s = 0; s < 14; s++) {
+      ctx.fillStyle = 'rgba(116, 100, 82, 0.12)';
+      for (let s = 0; s < 16; s++) {
         ctx.fillRect(x + rng() * w, y + rng() * h, 2, 2);
       }
 
-      ctx.strokeStyle = 'rgba(44, 38, 56, 0.16)';
-      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = 'rgba(44, 38, 56, 0.24)';
+      ctx.lineWidth = 1.6;
       ctx.strokeRect(x, y, w, h);
     }
   }
@@ -392,9 +392,7 @@ export function getFloorTexture(finish: FloorFinishId): THREE.CanvasTexture {
   const size = 512;
   const canvas = createCanvas(size, size);
   if (!canvas) {
-    const fallback = createSsrFallbackTexture(finish);
-    floorTextureCache.set(finish, fallback);
-    return fallback;
+    return createSsrFallbackTexture(finish);
   }
 
   const ctx = canvas.getContext('2d');
@@ -404,10 +402,10 @@ export function getFloorTexture(finish: FloorFinishId): THREE.CanvasTexture {
         drawWoodPlanks(
           ctx,
           size,
-          ['#DCBA8E', '#D4AE7F', '#E2C39B', '#CCA373'],
-          'rgba(44, 38, 56, 0.28)',
-          'rgba(126, 86, 48, 0.17)',
-          'rgba(255, 248, 232, 0.22)',
+          ['#CC9B68', '#BF8C58', '#D6A876', '#B3804D'],
+          'rgba(44, 34, 48, 0.42)',
+          'rgba(108, 68, 34, 0.24)',
+          'rgba(255, 245, 224, 0.2)',
           101
         );
         break;
@@ -424,10 +422,10 @@ export function getFloorTexture(finish: FloorFinishId): THREE.CanvasTexture {
         drawWoodPlanks(
           ctx,
           size,
-          ['#835D45', '#76523C', '#8F674D', '#6D4A35'],
-          'rgba(28, 22, 34, 0.42)',
-          'rgba(46, 28, 18, 0.24)',
-          'rgba(235, 200, 168, 0.14)',
+          ['#66432E', '#583825', '#734E36', '#4E3120'],
+          'rgba(22, 16, 26, 0.56)',
+          'rgba(34, 18, 10, 0.3)',
+          'rgba(224, 182, 146, 0.14)',
           505
         );
         break;
@@ -481,9 +479,7 @@ export function getWallTexture(finish: WallFinishId): THREE.CanvasTexture {
   const size = 256;
   const canvas = createCanvas(size, size);
   if (!canvas) {
-    const fallback = createSsrFallbackTexture(finish);
-    wallTextureCache.set(finish, fallback);
-    return fallback;
+    return createSsrFallbackTexture(finish);
   }
 
   const ctx = canvas.getContext('2d');

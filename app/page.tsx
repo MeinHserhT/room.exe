@@ -81,7 +81,7 @@ function ToastBanner() {
     <div
       aria-live="polite"
       aria-atomic="true"
-      className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex justify-center px-4 lg:bottom-16"
+      className="pointer-events-none fixed inset-x-0 bottom-[142px] z-50 flex justify-center px-4 lg:bottom-20"
     >
       <div
         role="status"
@@ -120,7 +120,7 @@ function ToastBanner() {
             type="button"
             onClick={() => clearToast(toast.id)}
             aria-label={tr.common.close}
-            className="ui-press ml-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius-inner)] text-muted hover:bg-surface hover:text-ink"
+            className="ui-press -my-2 -mr-2 ml-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-inner)] text-muted hover:bg-surface hover:text-ink lg:my-0 lg:mr-0 lg:h-6 lg:w-6"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>

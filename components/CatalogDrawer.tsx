@@ -371,6 +371,9 @@ export function CatalogDrawerContent({
 
     if (!validation.ok) {
       setPendingFile(null);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
       if (validation.error === 'too-large') {
         setUploadError(tr.customModel.errorFileTooLarge);
       } else if (validation.error === 'invalid-extension') {
@@ -542,7 +545,7 @@ export function CatalogDrawerContent({
         <div
           role="tablist"
           aria-label={tr.catalog.title}
-          className="flex items-center gap-0.5 rounded-[var(--radius-control)] border border-border-subtle bg-surface p-0.5"
+          className="grid grid-cols-3 gap-0.5 rounded-[var(--radius-control)] border border-border-subtle bg-surface p-0.5"
         >
           {tabs.map((tab) => {
             const active = catalogTab === tab.id;
@@ -554,7 +557,7 @@ export function CatalogDrawerContent({
                 aria-selected={active}
                 title={tab.label}
                 onClick={() => setCatalogTab(tab.id)}
-                className={`flex min-h-[44px] flex-1 items-center justify-center rounded-[var(--radius-inner)] px-1.5 text-[0.8125rem] font-medium transition-[background-color,color] ui-ease lg:min-h-0 lg:h-8 ${
+                className={`flex min-h-[44px] min-w-0 items-center justify-center rounded-[var(--radius-inner)] px-1 text-[0.8125rem] font-medium transition-[background-color,color] ui-ease lg:min-h-0 lg:h-8 ${
                   active
                     ? 'bg-panel text-ink shadow-[var(--shadow-sm)]'
                     : 'text-muted hover:text-ink'
@@ -979,7 +982,7 @@ export function CatalogDrawerContent({
                   <button
                     type="submit"
                     disabled={isUploading}
-                    className="ui-press h-10 w-full rounded-[var(--radius-control)] bg-accent-solid text-[0.875rem] font-semibold text-accent-fg hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-50 lg:h-9"
+                    className="ui-press min-h-[44px] w-full rounded-[var(--radius-control)] bg-accent-solid text-[0.875rem] font-semibold text-accent-fg hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-50 lg:min-h-0 lg:h-9"
                   >
                     {isUploading
                       ? tr.customModel.uploading
@@ -1014,7 +1017,7 @@ export function CatalogDrawerContent({
                         type="button"
                         onClick={() => handlePlaceStoredModel(meta)}
                         title={tr.customModel.placeInRoom}
-                        className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                        className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 text-left lg:min-h-0"
                       >
                         <Box
                           className="h-4 w-4 shrink-0 text-accent"
@@ -1035,7 +1038,7 @@ export function CatalogDrawerContent({
                         onClick={() => handlePlaceStoredModel(meta)}
                         aria-label={`${tr.customModel.placeInRoom} ${meta.name}`}
                         title={tr.customModel.placeInRoom}
-                        className="ui-press flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-inner)] bg-panel text-ink hover:bg-accent-soft hover:text-accent lg:h-7 lg:w-7"
+                        className="ui-press flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-inner)] bg-panel text-ink hover:bg-accent-soft hover:text-accent lg:h-7 lg:w-7"
                       >
                         <Plus className="h-4 w-4" aria-hidden="true" />
                       </button>
@@ -1045,7 +1048,7 @@ export function CatalogDrawerContent({
                         onClick={() => handleDeleteStoredModel(meta.id)}
                         aria-label={`${tr.common.delete} ${meta.name}`}
                         title={tr.common.delete}
-                        className="ui-press flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-inner)] text-muted hover:bg-status-error-soft hover:text-status-error-text lg:h-7 lg:w-7"
+                        className="ui-press flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-inner)] text-muted hover:bg-status-error-soft hover:text-status-error-text lg:h-7 lg:w-7"
                       >
                         <Trash2 className="h-4 w-4" aria-hidden="true" />
                       </button>
@@ -1161,7 +1164,7 @@ export function CatalogDrawerContent({
                       <div
                         role="radiogroup"
                         aria-label={tr.catalog.customColorLabel}
-                        className="grid grid-cols-8 gap-1.5"
+                        className="grid grid-cols-4 gap-2 sm:grid-cols-8 sm:gap-1.5"
                       >
                         {FURNITURE_COLOR_SWATCHES.map((swatch) => {
                           const selected = customColor === swatch.hex;
@@ -1175,7 +1178,7 @@ export function CatalogDrawerContent({
                               aria-label={swatch.label[locale]}
                               title={swatch.label[locale]}
                               onClick={() => setCustomColor(swatch.hex)}
-                              className={`ui-press flex h-8 w-full items-center justify-center rounded-[var(--radius-inner)] border lg:h-7 ${
+                              className={`ui-press flex h-11 w-full items-center justify-center rounded-[var(--radius-inner)] border sm:h-8 lg:h-7 ${
                                 selected
                                   ? 'border-accent ring-2 ring-[var(--accent-ring)]'
                                   : 'border-border-strong'
@@ -1200,7 +1203,7 @@ export function CatalogDrawerContent({
 
                     <button
                       type="submit"
-                      className="ui-press h-10 w-full rounded-[var(--radius-control)] border border-border-strong bg-surface text-[0.875rem] font-medium text-ink hover:bg-surface-hover lg:h-9"
+                      className="ui-press min-h-[44px] w-full rounded-[var(--radius-control)] border border-border-strong bg-surface text-[0.875rem] font-medium text-ink hover:bg-surface-hover lg:min-h-0 lg:h-9"
                     >
                       {tr.catalog.addCustomItem}
                     </button>

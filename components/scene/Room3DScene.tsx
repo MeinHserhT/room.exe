@@ -268,9 +268,11 @@ export function Room3DScene({
         const scene = sceneRef.current;
         const camera = cameraRef.current;
         if (!gl || !scene || !camera) return null;
+        if (gl.domElement.width <= 0 || gl.domElement.height <= 0) return null;
         try {
           gl.render(scene, camera);
-          return gl.domElement.toDataURL('image/png');
+          const dataUrl = gl.domElement.toDataURL('image/png');
+          return dataUrl.startsWith('data:image/') ? dataUrl : null;
         } catch {
           return null;
         }

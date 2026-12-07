@@ -268,7 +268,7 @@ function MobileMenuContent({ onClose }: { onClose: () => void }) {
             type="button"
             onClick={undo}
             disabled={!canUndo}
-            className="ui-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-3 text-[0.875rem] font-medium text-ink hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40"
+            className="ui-press inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-2.5 text-[0.8125rem] font-medium leading-snug text-ink hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Undo2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{tr.topBar.undo}</span>
@@ -278,7 +278,7 @@ function MobileMenuContent({ onClose }: { onClose: () => void }) {
             type="button"
             onClick={redo}
             disabled={!canRedo}
-            className="ui-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-3 text-[0.875rem] font-medium text-ink hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40"
+            className="ui-press inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-2.5 text-[0.8125rem] font-medium leading-snug text-ink hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Redo2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{tr.topBar.redo}</span>
@@ -290,13 +290,13 @@ function MobileMenuContent({ onClose }: { onClose: () => void }) {
               onClose();
               setActiveModal('templates');
             }}
-            className="ui-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-3 text-[0.875rem] font-medium text-ink hover:bg-surface-hover"
+            className="ui-press inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-2.5 text-[0.8125rem] font-medium leading-snug text-ink hover:bg-surface-hover"
           >
             <LayoutGrid
               className="h-4 w-4 shrink-0 text-muted"
               aria-hidden="true"
             />
-            <span className="truncate">{tr.topBar.templates}</span>
+            <span>{tr.topBar.templates}</span>
           </button>
 
           <button
@@ -305,13 +305,13 @@ function MobileMenuContent({ onClose }: { onClose: () => void }) {
               onClose();
               setActiveModal('room-config');
             }}
-            className="ui-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-3 text-[0.875rem] font-medium text-ink hover:bg-surface-hover"
+            className="ui-press inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-2.5 text-[0.8125rem] font-medium leading-snug text-ink hover:bg-surface-hover"
           >
             <Ruler
               className="h-4 w-4 shrink-0 text-muted"
               aria-hidden="true"
             />
-            <span className="truncate">{tr.topBar.roomConfig}</span>
+            <span>{tr.topBar.roomConfig}</span>
           </button>
 
           <button
@@ -320,25 +320,25 @@ function MobileMenuContent({ onClose }: { onClose: () => void }) {
               onClose();
               setActiveModal('budget');
             }}
-            className="ui-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-3 text-[0.875rem] font-medium text-ink hover:bg-surface-hover"
+            className="ui-press inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-2.5 text-[0.8125rem] font-medium leading-snug text-ink hover:bg-surface-hover"
           >
             <Receipt
               className="h-4 w-4 shrink-0 text-muted"
               aria-hidden="true"
             />
-            <span className="truncate">{tr.topBar.budget}</span>
+            <span>{tr.topBar.budget}</span>
           </button>
 
           <button
             type="button"
             onClick={handleShare}
-            className="ui-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-3 text-[0.875rem] font-medium text-ink hover:bg-surface-hover"
+            className="ui-press inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-2.5 text-[0.8125rem] font-medium leading-snug text-ink hover:bg-surface-hover"
           >
             <Share2
               className="h-4 w-4 shrink-0 text-muted"
               aria-hidden="true"
             />
-            <span className="truncate">{tr.topBar.share}</span>
+            <span>{tr.topBar.share}</span>
           </button>
         </div>
       </section>
@@ -506,7 +506,7 @@ export function MobileInspectorSheet({
       <div
         aria-hidden={!showSelectionBar}
         inert={!showSelectionBar || undefined}
-        className={`pointer-events-none fixed inset-x-3 bottom-[76px] z-30 flex justify-center transition-[opacity,transform] ui-ease ${
+        className={`pointer-events-none fixed inset-x-3 bottom-[82px] z-30 flex justify-center transition-[opacity,transform] ui-ease ${
           showSelectionBar
             ? 'translate-y-0 opacity-100'
             : 'translate-y-2 opacity-0'

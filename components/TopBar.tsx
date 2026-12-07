@@ -149,9 +149,9 @@ export function TopBar() {
 
   return (
     <div className="pointer-events-none fixed inset-x-0 top-0 z-30 lg:inset-x-3 lg:top-3">
-      <header className="hud-surface pointer-events-auto flex h-14 w-full items-center justify-between gap-2 border-x-0 border-t-0 px-2.5 lg:h-[52px] lg:gap-2.5 lg:rounded-[var(--radius-panel)] lg:border lg:px-3">
+      <header className="hud-surface pointer-events-auto flex h-14 w-full items-center justify-between gap-2 border-x-0 border-t-0 px-2.5 lg:h-[52px] lg:gap-2 lg:rounded-[var(--radius-panel)] lg:border lg:px-2.5 xl:px-3">
         {/* Left: Brand wordmark, inline project name, Catalog Drawer toggle */}
-        <div className="flex shrink-0 items-center gap-1.5 lg:gap-2">
+        <div className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
             onClick={toggleLeftDrawer}
@@ -199,18 +199,18 @@ export function TopBar() {
             }}
             aria-label={tr.topBar.projectNameLabel}
             placeholder={tr.topBar.projectNamePlaceholder}
-            className="hidden h-8 w-[134px] min-w-[130px] max-w-[170px] truncate rounded-[var(--radius-control)] border border-transparent bg-transparent px-2 text-[0.875rem] font-medium text-ink transition-[background-color,border-color] ui-ease placeholder:text-muted hover:bg-surface focus:border-border-strong focus:bg-panel lg:block xl:w-[156px]"
+            className="hidden h-8 w-[104px] min-w-[96px] max-w-[148px] truncate rounded-[var(--radius-control)] border border-transparent bg-transparent px-1.5 text-[0.875rem] font-medium text-ink transition-[background-color,border-color] ui-ease placeholder:text-muted hover:bg-surface focus:border-border-strong focus:bg-panel lg:block xl:w-[116px] 2xl:w-[148px]"
           />
         </div>
 
         {/* Center (Desktop): Variant Switcher + 3-Mood Lighting Switcher */}
-        <div className="hidden min-w-0 flex-1 items-center justify-center gap-2 lg:flex">
+        <div className="hidden min-w-0 flex-1 items-center justify-center gap-1.5 lg:flex xl:gap-2">
           {/* Connected Segmented Variant Switcher */}
           <div className="flex min-w-0 items-center gap-1">
             <div
               role="tablist"
               aria-label={tr.topBar.variantsLabel}
-              className="no-scrollbar flex max-w-[290px] items-center overflow-x-auto rounded-[var(--radius-control)] border border-border-subtle bg-surface p-0.5 xl:max-w-[340px]"
+              className="no-scrollbar flex max-w-[340px] items-center overflow-x-auto rounded-[var(--radius-control)] border border-border-subtle bg-surface p-0.5 xl:max-w-[390px]"
             >
               {project.variants.map((variant) => {
                 const isActive = variant.id === project.activeVariantId;
@@ -240,7 +240,7 @@ export function TopBar() {
                           }
                         }}
                         aria-label={tr.topBar.renameVariant}
-                        className="h-6 w-[108px] rounded-[var(--radius-inner)] border border-accent bg-panel px-2 text-[0.8125rem] font-medium text-ink"
+                        className="h-6 w-[104px] rounded-[var(--radius-inner)] border border-accent bg-panel px-2 text-[0.8125rem] font-medium text-ink"
                       />
                     ) : (
                       <>
@@ -258,7 +258,7 @@ export function TopBar() {
                             startRenamingVariant(variant.id, variant.label)
                           }
                           title={tr.topBar.renameVariant}
-                          className="h-7 whitespace-nowrap px-2 text-[0.8125rem] font-medium"
+                          className="h-7 whitespace-nowrap px-1.5 text-[0.8125rem] font-medium xl:px-2"
                         >
                           {variant.label}
                         </button>
@@ -333,7 +333,7 @@ export function TopBar() {
                   aria-checked={selected}
                   title={tr.scene3d.lightingMoods[mood]}
                   onClick={() => updateRoomStyle({ lightingMood: mood })}
-                  className={`flex h-7 items-center gap-1 whitespace-nowrap rounded-[var(--radius-inner)] px-2 text-[0.8125rem] font-medium transition-[background-color,color] ui-ease ${
+                  className={`flex h-7 items-center gap-1 whitespace-nowrap rounded-[var(--radius-inner)] px-1.5 text-[0.8125rem] font-medium transition-[background-color,color] ui-ease 2xl:px-2 ${
                     selected
                       ? 'bg-panel text-accent shadow-[var(--shadow-sm)]'
                       : 'text-muted hover:text-ink'
@@ -351,7 +351,7 @@ export function TopBar() {
         </div>
 
         {/* Right: Desktop actions & Mobile triggers */}
-        <div className="flex shrink-0 items-center gap-1 lg:gap-1.5">
+        <div className="flex shrink-0 items-center gap-1">
           {/* Mobile Triggers (< lg, min 44x44px tap targets) */}
           <div className="flex items-center gap-1 lg:hidden">
             <button

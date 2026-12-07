@@ -433,7 +433,7 @@ function ItemQuickSwap({
                         swapItemStyle(item.id, opt.id);
                       }
                     }}
-                    className={`ui-press flex min-h-[40px] items-center justify-between gap-2 rounded-[var(--radius-inner)] px-2.5 py-1.5 text-left text-[0.8125rem] font-medium transition-[background-color,color] ui-ease lg:min-h-0 lg:h-8 ${
+                    className={`ui-press flex min-h-[44px] items-center justify-between gap-2 rounded-[var(--radius-inner)] px-2.5 py-1.5 text-left text-[0.8125rem] font-medium transition-[background-color,color] ui-ease lg:min-h-0 lg:h-8 ${
                       selected
                         ? 'bg-panel text-accent shadow-[var(--shadow-sm)]'
                         : 'text-ink hover:bg-surface-hover'
@@ -475,7 +475,7 @@ function ItemQuickSwap({
                   showToast(tr.toasts.itemSwapped, 'info');
                 }
               }}
-              className="h-10 w-full rounded-[var(--radius-control)] border border-border-subtle bg-surface px-2.5 text-[0.875rem] text-ink transition-[background-color,border-color] ui-ease focus:border-border-strong focus:bg-panel disabled:cursor-not-allowed disabled:opacity-55 lg:h-9"
+              className="h-11 w-full rounded-[var(--radius-control)] border border-border-subtle bg-surface px-2.5 text-[0.875rem] text-ink transition-[background-color,border-color] ui-ease focus:border-border-strong focus:bg-panel disabled:cursor-not-allowed disabled:opacity-55 lg:h-9"
             >
               {sameCategoryPresets.map((preset) => (
                 <option key={preset.id} value={preset.id}>
@@ -500,7 +500,7 @@ function ItemQuickSwap({
           <div
             role="radiogroup"
             aria-label={tr.quickSwap.colorLabel}
-            className="grid grid-cols-8 gap-1.5"
+            className="grid grid-cols-4 gap-2 sm:grid-cols-8 sm:gap-1.5"
           >
             {FURNITURE_COLOR_SWATCHES.map((swatch) => {
               const selected =
@@ -515,7 +515,7 @@ function ItemQuickSwap({
                   aria-label={swatch.label[locale]}
                   title={swatch.label[locale]}
                   onClick={() => updateItem(item.id, { color: swatch.hex })}
-                  className={`ui-press flex h-8 w-full items-center justify-center rounded-[var(--radius-inner)] border lg:h-7 ${
+                  className={`ui-press flex h-11 w-full items-center justify-center rounded-[var(--radius-inner)] border sm:h-8 lg:h-7 ${
                     selected
                       ? 'border-accent ring-2 ring-[var(--accent-ring)]'
                       : 'border-border-strong'
@@ -1020,7 +1020,7 @@ function OpeningQuickSwap({
                     role="radio"
                     aria-checked={selected}
                     onClick={() => updateOpening(opening.id, { swing })}
-                    className={`min-h-[40px] rounded-[var(--radius-inner)] px-2 py-1.5 text-left text-[0.8125rem] font-medium leading-snug transition-[background-color,color] ui-ease lg:min-h-0 ${
+                    className={`min-h-[44px] rounded-[var(--radius-inner)] px-2 py-1.5 text-left text-[0.8125rem] font-medium leading-snug transition-[background-color,color] ui-ease lg:min-h-0 ${
                       selected
                         ? 'bg-panel text-accent shadow-[var(--shadow-sm)]'
                         : 'text-muted hover:text-ink'
@@ -1166,7 +1166,7 @@ export function QuickSwapContent({
             setActiveModal('room-config');
             onCloseMobile?.();
           }}
-          className="ui-press inline-flex min-h-[36px] items-center gap-1 rounded-[var(--radius-inner)] px-2 text-[0.8125rem] font-medium text-accent hover:bg-accent-soft"
+          className="ui-press inline-flex min-h-[44px] items-center gap-1 rounded-[var(--radius-inner)] px-2 text-[0.8125rem] font-medium text-accent hover:bg-accent-soft lg:min-h-[36px]"
         >
           <Ruler className="h-3.5 w-3.5" aria-hidden="true" />
           <span>{tr.inspector.editRoom}</span>
@@ -1199,7 +1199,7 @@ export function QuickSwapContent({
                   role="radio"
                   aria-checked={selected}
                   onClick={() => updateRoomStyle({ lightingMood: mood })}
-                  className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-inner)] px-2 text-[0.8125rem] font-medium transition-[background-color,color] ui-ease ${
+                  className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-[var(--radius-inner)] px-2 text-[0.8125rem] font-medium transition-[background-color,color] ui-ease lg:min-h-[36px] ${
                     selected
                       ? 'bg-panel text-accent shadow-[var(--shadow-sm)]'
                       : 'text-muted hover:text-ink'

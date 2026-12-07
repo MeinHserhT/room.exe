@@ -71,7 +71,13 @@ function loadImage(dataUrl: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.decoding = 'async';
-    img.onload = () => resolve(img);
+    img.onload = () => {
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+        resolve(img);
+      } else {
+        reject(new Error('Decoded 3D canvas snapshot image has zero dimensions.'));
+      }
+    };
     img.onerror = () => reject(new Error('Failed to decode 3D canvas snapshot image.'));
     img.src = dataUrl;
   });
@@ -147,8 +153,8 @@ export async function compose3DSnapshotPng({
   if (typeof document === 'undefined') {
     throw new Error('3D PNG snapshot export is only available in the browser.');
   }
-  if (!rawCanvasDataUrl) {
-    throw new Error('Missing raw 3D canvas data URL.');
+  if (!rawCanvasDataUrl || !rawCanvasDataUrl.startsWith('data:image/')) {
+    throw new Error('Missing or invalid raw 3D canvas data URL.');
   }
 
   const img = await loadImage(rawCanvasDataUrl);

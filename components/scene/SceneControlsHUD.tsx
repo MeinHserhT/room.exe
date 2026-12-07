@@ -73,17 +73,17 @@ export function SceneControlsHUD({
   };
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-[76px] z-20 flex flex-col items-center gap-1.5 px-3 lg:bottom-4">
+    <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex flex-col items-center gap-1.5 px-3 lg:bottom-4">
       <div
         role="toolbar"
         aria-label={tr.scene3d.cameraLabel}
-        className="hud-surface pointer-events-auto flex max-w-full items-center gap-1 rounded-[var(--radius-panel)] p-1.5"
+        className="hud-surface no-scrollbar pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-[var(--radius-panel)] p-1.5"
       >
         {/* Connected segmented Camera Preset Radio Group */}
         <div
           role="radiogroup"
           aria-label={tr.scene3d.cameraLabel}
-          className="flex items-center rounded-[var(--radius-control)] bg-surface p-0.5"
+          className="flex shrink-0 items-center rounded-[var(--radius-control)] bg-surface p-0.5"
         >
           {CAMERA_PRESET_ITEMS.map(({ id, icon: Icon }) => {
             const active = cameraPreset === id;
@@ -94,15 +94,17 @@ export function SceneControlsHUD({
                 type="button"
                 role="radio"
                 aria-checked={active}
+                aria-label={label}
+                title={label}
                 onClick={() => setCameraPreset(id)}
-                className={`ui-press ui-ease flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-inner)] px-2.5 text-[0.8125rem] font-medium transition-[background-color,color,transform] lg:min-h-[34px] lg:px-3 ${
+                className={`ui-press ui-ease flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-[var(--radius-inner)] px-2.5 text-[0.8125rem] font-medium transition-[background-color,color,transform] lg:min-h-[34px] lg:min-w-0 lg:px-3 ${
                   active
                     ? 'bg-panel text-accent shadow-[var(--shadow-sm)]'
                     : 'text-muted hover:text-ink'
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="whitespace-nowrap">{label}</span>
+                <span className="hidden whitespace-nowrap sm:inline">{label}</span>
               </button>
             );
           })}

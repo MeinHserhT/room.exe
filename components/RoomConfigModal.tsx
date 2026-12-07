@@ -275,7 +275,7 @@ export function RoomConfigModal() {
             type="button"
             onClick={() => setActiveModal(null)}
             aria-label={tr.common.close}
-            className="ui-press flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-muted hover:bg-surface hover:text-ink"
+            className="ui-press flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-muted hover:bg-surface hover:text-ink lg:h-8 lg:w-8"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -298,7 +298,7 @@ export function RoomConfigModal() {
                   role="radio"
                   aria-checked={shapeType === 'rect'}
                   onClick={() => setShapeType('rect')}
-                  className={`h-9 rounded-[var(--radius-inner)] text-[0.875rem] font-medium transition-[background-color,color] ui-ease ${
+                  className={`min-h-[44px] rounded-[var(--radius-inner)] text-[0.875rem] font-medium transition-[background-color,color] ui-ease lg:min-h-0 lg:h-9 ${
                     shapeType === 'rect'
                       ? 'bg-panel text-ink shadow-[var(--shadow-sm)]'
                       : 'text-muted hover:text-ink'
@@ -311,7 +311,7 @@ export function RoomConfigModal() {
                   role="radio"
                   aria-checked={shapeType === 'l-shape'}
                   onClick={() => setShapeType('l-shape')}
-                  className={`h-9 rounded-[var(--radius-inner)] text-[0.875rem] font-medium transition-[background-color,color] ui-ease ${
+                  className={`min-h-[44px] rounded-[var(--radius-inner)] text-[0.875rem] font-medium transition-[background-color,color] ui-ease lg:min-h-0 lg:h-9 ${
                     shapeType === 'l-shape'
                       ? 'bg-panel text-ink shadow-[var(--shadow-sm)]'
                       : 'text-muted hover:text-ink'
@@ -416,7 +416,7 @@ export function RoomConfigModal() {
                           role="radio"
                           aria-checked={active}
                           onClick={() => setCutCorner(corner)}
-                          className={`flex items-center gap-2 rounded-[var(--radius-inner)] px-2.5 py-2 text-[0.8125rem] font-medium transition-[background-color,color] ui-ease ${
+                          className={`flex min-h-[44px] items-center gap-2 rounded-[var(--radius-inner)] px-2.5 py-2 text-[0.8125rem] font-medium transition-[background-color,color] ui-ease lg:min-h-0 ${
                             active
                               ? 'bg-panel text-ink shadow-[var(--shadow-sm)]'
                               : 'text-muted hover:text-ink'
@@ -477,14 +477,14 @@ export function RoomConfigModal() {
             <button
               type="button"
               onClick={() => setActiveModal(null)}
-              className="ui-press h-9 rounded-[var(--radius-control)] border border-border-subtle bg-panel px-3.5 text-[0.875rem] font-medium text-muted hover:bg-surface hover:text-ink"
+              className="ui-press min-h-[44px] rounded-[var(--radius-control)] border border-border-subtle bg-panel px-3.5 text-[0.875rem] font-medium text-muted hover:bg-surface hover:text-ink lg:min-h-0 lg:h-9"
             >
               {tr.common.cancel}
             </button>
             <button
               type="submit"
               disabled={Boolean(validationError)}
-              className="ui-press h-9 rounded-[var(--radius-control)] bg-accent-solid px-4 text-[0.875rem] font-semibold text-accent-fg hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-45"
+              className="ui-press min-h-[44px] rounded-[var(--radius-control)] bg-accent-solid px-4 text-[0.875rem] font-semibold text-accent-fg hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-45 lg:min-h-0 lg:h-9"
             >
               {tr.roomConfig.applyButton}
             </button>

@@ -50,7 +50,7 @@ const WINDOW_SILL_M = 0.85;
 const WINDOW_TOP_M = 2.1;
 const OUTLET_HEIGHT_M = 0.35;
 const BASEBOARD_HEIGHT_M = 0.09;
-const FLOOR_TILE_METERS = 1.45;
+const FLOOR_TILE_METERS = 1.6;
 
 export interface RoomCoordSystem {
   centerXCm: number;
@@ -685,15 +685,28 @@ function OpeningUpperDetail({
         {/* Luminous sky / golden-hour / starry night glass pane */}
         <mesh position={[0, 0, 0]}>
           <boxGeometry args={[Math.max(0.1, widthM - frameT * 1.8), winH - frameT * 1.8, 0.014]} />
-          <meshToonMaterial
-            map={nightWinTex ?? undefined}
-            color={nightWinTex ? '#FFFFFF' : glassProps.color}
-            emissive={glassProps.emissive}
-            emissiveIntensity={glassProps.emissiveIntensity}
-            transparent
-            opacity={glassProps.opacity}
-            gradientMap={grad3}
-          />
+          {isNight && nightWinTex ? (
+            <meshToonMaterial
+              key="window-glass-night"
+              map={nightWinTex}
+              color="#FFFFFF"
+              emissive={glassProps.emissive}
+              emissiveIntensity={glassProps.emissiveIntensity}
+              transparent
+              opacity={glassProps.opacity}
+              gradientMap={grad3}
+            />
+          ) : (
+            <meshToonMaterial
+              key={`window-glass-${lightingMood}`}
+              color={glassProps.color}
+              emissive={glassProps.emissive}
+              emissiveIntensity={glassProps.emissiveIntensity}
+              transparent
+              opacity={glassProps.opacity}
+              gradientMap={grad3}
+            />
+          )}
         </mesh>
 
         {/* Wooden curtain rod & soft anime side drapes on interior face (+Z) */}
@@ -811,13 +824,13 @@ export function AnimeRoomShell({
       const geom = new THREE.PlaneGeometry(wM, dM);
       geom.rotateX(-Math.PI / 2);
 
-      // Assign world-space UVs so L-shape rects have seamless wood planks / tatami / tiles
+      // Assign world-space UVs anchored to the room corner so planks / tatami / tiles align cleanly with walls
       const pos = geom.attributes.position;
       const uv = geom.attributes.uv;
       if (pos && uv) {
         for (let i = 0; i < pos.count; i++) {
-          const wx = pos.getX(i) + cx;
-          const wz = pos.getZ(i) + cz;
+          const wx = pos.getX(i) + cx + coord.widthM / 2;
+          const wz = pos.getZ(i) + cz + coord.depthM / 2;
           uv.setXY(i, wx / FLOOR_TILE_METERS, wz / FLOOR_TILE_METERS);
         }
         uv.needsUpdate = true;
@@ -1067,8 +1080,9 @@ export function AnimeRoomShell({
           }}
         >
           <meshToonMaterial
+            key={`floor-mat-${roomStyle.floorFinish}-${roomStyle.lightingMood}`}
             map={floorTexture}
-            color={isNight ? '#C8D0E4' : '#FFFFFF'}
+            color="#FFFFFF"
             gradientMap={grad4}
           />
         </mesh>
@@ -1107,8 +1121,9 @@ export function AnimeRoomShell({
                 >
                   <boxGeometry args={[len, h, plan.thicknessM]} />
                   <meshToonMaterial
+                    key={`wall-curb-${roomStyle.wallFinish}-${roomStyle.lightingMood}`}
                     map={wallTexture}
-                    color={isNight ? '#B5C0DB' : '#FFFFFF'}
+                    color={isNight ? '#C2CCE6' : '#FFFFFF'}
                     gradientMap={grad3}
                   />
                   <Edges threshold={22} color={inkColor} scale={1.001} />
@@ -1166,8 +1181,9 @@ export function AnimeRoomShell({
                 >
                   <boxGeometry args={[len, h, plan.thicknessM]} />
                   <meshToonMaterial
+                    key={`wall-upper-${roomStyle.wallFinish}-${roomStyle.lightingMood}`}
                     map={wallTexture}
-                    color={isNight ? '#B5C0DB' : '#FFFFFF'}
+                    color={isNight ? '#C2CCE6' : '#FFFFFF'}
                     gradientMap={grad3}
                   />
                   <Edges threshold={22} color={inkColor} scale={1.001} />
@@ -1204,8 +1220,9 @@ export function AnimeRoomShell({
             >
               <boxGeometry args={[WALL_THICKNESS_M, CUTAWAY_HEIGHT_M, WALL_THICKNESS_M]} />
               <meshToonMaterial
+                key={`wall-pillar-curb-${roomStyle.wallFinish}-${roomStyle.lightingMood}`}
                 map={wallTexture}
-                color={isNight ? '#B5C0DB' : '#FFFFFF'}
+                color={isNight ? '#C2CCE6' : '#FFFFFF'}
                 gradientMap={grad3}
               />
               <Edges threshold={22} color={inkColor} scale={1.001} />
@@ -1220,8 +1237,9 @@ export function AnimeRoomShell({
             >
               <boxGeometry args={[WALL_THICKNESS_M, upperH, WALL_THICKNESS_M]} />
               <meshToonMaterial
+                key={`wall-pillar-upper-${roomStyle.wallFinish}-${roomStyle.lightingMood}`}
                 map={wallTexture}
-                color={isNight ? '#B5C0DB' : '#FFFFFF'}
+                color={isNight ? '#C2CCE6' : '#FFFFFF'}
                 gradientMap={grad3}
               />
               <Edges threshold={22} color={inkColor} scale={1.001} />

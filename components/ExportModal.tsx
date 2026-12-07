@@ -281,7 +281,7 @@ export function ExportModal({ captureCanvasDataUrl }: ExportModalProps) {
             type="button"
             onClick={() => setActiveModal(null)}
             aria-label={tr.common.close}
-            className="ui-press flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-muted hover:bg-surface hover:text-ink lg:h-8 lg:w-8"
+            className="ui-press flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-muted hover:bg-surface hover:text-ink lg:h-8 lg:w-8"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -374,7 +374,7 @@ export function ExportModal({ captureCanvasDataUrl }: ExportModalProps) {
                   role="radio"
                   aria-checked={scale === 1}
                   onClick={() => setScale(1)}
-                  className={`flex min-h-[40px] items-center justify-between rounded-[var(--radius-inner)] px-3 text-[0.8125rem] font-medium transition-[background-color,color] ui-ease lg:min-h-0 lg:h-9 ${
+                  className={`flex min-h-[44px] items-center justify-between rounded-[var(--radius-inner)] px-3 text-[0.8125rem] font-medium transition-[background-color,color] ui-ease lg:min-h-0 lg:h-9 ${
                     scale === 1
                       ? 'bg-panel text-ink shadow-[var(--shadow-sm)]'
                       : 'text-muted hover:text-ink'
@@ -387,7 +387,7 @@ export function ExportModal({ captureCanvasDataUrl }: ExportModalProps) {
                   role="radio"
                   aria-checked={scale === 2}
                   onClick={() => setScale(2)}
-                  className={`flex min-h-[40px] items-center justify-between rounded-[var(--radius-inner)] px-3 text-[0.8125rem] font-medium transition-[background-color,color] ui-ease lg:min-h-0 lg:h-9 ${
+                  className={`flex min-h-[44px] items-center justify-between rounded-[var(--radius-inner)] px-3 text-[0.8125rem] font-medium transition-[background-color,color] ui-ease lg:min-h-0 lg:h-9 ${
                     scale === 2
                       ? 'bg-panel text-ink shadow-[var(--shadow-sm)]'
                       : 'text-muted hover:text-ink'
