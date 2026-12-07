@@ -51,6 +51,7 @@ export function SceneControlsHUD({
   const showGrid = useUiStore((s) => s.showGrid);
   const showIssues = useUiStore((s) => s.showIssues);
   const isDragging3D = useUiStore((s) => s.isDragging3D);
+  const leftDrawerOpen = useUiStore((s) => s.leftDrawerOpen);
   const setCameraPreset = useUiStore((s) => s.setCameraPreset);
   const setSceneTool = useUiStore((s) => s.setSceneTool);
   const toggleSceneTool = useUiStore((s) => s.toggleSceneTool);
@@ -104,7 +105,11 @@ export function SceneControlsHUD({
   const activeToolLabel = tr.scene3d.tools[sceneTool];
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex flex-col items-center gap-1.5 px-2 sm:px-3 lg:bottom-4">
+    <div
+      className={`pointer-events-none absolute inset-x-0 bottom-3 z-20 flex flex-col items-center gap-1.5 px-2 sm:px-3 lg:bottom-4 ${
+        leftDrawerOpen ? 'lg:pl-[316px] lg:pr-3' : 'lg:px-3'
+      }`}
+    >
       <div
         role="toolbar"
         aria-label={tr.scene3d.cameraLabel}
@@ -148,7 +153,7 @@ export function SceneControlsHUD({
                 aria-label={label}
                 title={label}
                 onClick={() => setSceneTool(id)}
-                className={`ui-press ui-ease flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-[var(--radius-inner)] px-2 text-[0.8125rem] font-medium transition-[background-color,color,transform] lg:min-h-[34px] lg:min-w-0 lg:px-2.5 ${
+                className={`ui-press ui-ease flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-[var(--radius-inner)] px-2 text-[0.8125rem] font-medium transition-[background-color,color,transform] lg:min-h-[34px] lg:min-w-0 lg:gap-1 lg:px-2 ${
                   active
                     ? 'bg-panel text-accent shadow-[var(--shadow-sm)]'
                     : 'text-muted hover:text-ink'
@@ -183,7 +188,7 @@ export function SceneControlsHUD({
           </button>
         </div>
 
-        <span aria-hidden="true" className="mx-0.5 h-5 w-px shrink-0 bg-border-subtle" />
+        <span aria-hidden="true" className="h-5 w-px shrink-0 bg-border-subtle sm:mx-0.5" />
 
         {/* Mobile compact Camera Preset cycler (fits 375px with zero clipping) */}
         <button
@@ -214,7 +219,7 @@ export function SceneControlsHUD({
                 aria-label={label}
                 title={label}
                 onClick={() => setCameraPreset(id)}
-                className={`ui-press ui-ease flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-[var(--radius-inner)] px-2 text-[0.8125rem] font-medium transition-[background-color,color,transform] lg:min-h-[34px] lg:min-w-0 lg:px-2.5 ${
+                className={`ui-press ui-ease flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-[var(--radius-inner)] px-2 text-[0.8125rem] font-medium transition-[background-color,color,transform] lg:min-h-[34px] lg:min-w-0 lg:gap-1 lg:px-2 ${
                   active
                     ? 'bg-panel text-accent shadow-[var(--shadow-sm)]'
                     : 'text-muted hover:text-ink'
@@ -256,7 +261,7 @@ export function SceneControlsHUD({
           <Grid3x3 className="h-4 w-4" aria-hidden="true" />
         </button>
 
-        <span aria-hidden="true" className="mx-0.5 h-5 w-px shrink-0 bg-border-subtle" />
+        <span aria-hidden="true" className="h-5 w-px shrink-0 bg-border-subtle sm:mx-0.5" />
 
         {/* Spatial issues badge / cycler button */}
         <button
@@ -269,7 +274,7 @@ export function SceneControlsHUD({
           title={
             issues.length > 0 ? tr.canvas.issuesCountAria : tr.scene3d.toggleIssues
           }
-          className={`ui-press ui-ease flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1.5 rounded-[var(--radius-control)] px-2 text-[0.8125rem] font-semibold tabular-nums transition-[background-color,color,transform] sm:px-2.5 lg:min-h-[34px] lg:min-w-0 ${
+          className={`ui-press ui-ease flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1 rounded-[var(--radius-control)] px-2 text-[0.8125rem] font-semibold tabular-nums transition-[background-color,color,transform] sm:gap-1.5 sm:px-2.5 lg:min-h-[34px] lg:min-w-0 lg:px-2 ${
             errorCount > 0
               ? 'bg-status-error-soft text-status-error-text hover:opacity-90'
               : warningCount > 0
@@ -282,14 +287,17 @@ export function SceneControlsHUD({
           {errorCount > 0 ? (
             <>
               <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{errorCount}</span>
+              <span className="sm:hidden">{issues.length}</span>
+              <span className="hidden sm:inline">{errorCount}</span>
               {warningCount > 0 && (
                 <>
                   <AlertTriangle
-                    className="ml-0.5 h-3.5 w-3.5 shrink-0 text-status-warning-text"
+                    className="ml-0.5 hidden h-3.5 w-3.5 shrink-0 text-status-warning-text sm:inline"
                     aria-hidden="true"
                   />
-                  <span className="text-status-warning-text">{warningCount}</span>
+                  <span className="hidden text-status-warning-text sm:inline">
+                    {warningCount}
+                  </span>
                 </>
               )}
             </>
