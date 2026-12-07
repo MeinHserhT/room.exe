@@ -27,6 +27,7 @@ function isEditableElement(target: EventTarget | null): boolean {
  * - Arrow keys: Nudge selected item by 1 cm (10 cm with Shift)
  * - 1 / 2 / 3: Switch camera preset (diorama / eye-level / top-down)
  * - 0: Reset 3D camera view
+ * - Q / E: Orbit 3D camera -90 / +90 deg
  * - Escape: Close active modal / mobile sheet, otherwise clear selection
  */
 export function useKeyboardShortcuts(): void {
@@ -105,7 +106,7 @@ export function useKeyboardShortcuts(): void {
         return;
       }
 
-      // Camera presets: 1 (diorama), 2 (eye-level), 3 (top-down), 0 (reset camera)
+      // Camera presets: 1 (diorama), 2 (eye-level), 3 (top-down), 0 (reset), Q/E (orbit 90 deg)
       if (!e.shiftKey) {
         if (e.key === '1') {
           e.preventDefault();
@@ -125,6 +126,16 @@ export function useKeyboardShortcuts(): void {
         if (e.key === '0') {
           e.preventDefault();
           ui.requestCameraReset();
+          return;
+        }
+        if (keyLower === 'q') {
+          e.preventDefault();
+          ui.orbitCameraBy(-90);
+          return;
+        }
+        if (keyLower === 'e') {
+          e.preventDefault();
+          ui.orbitCameraBy(90);
           return;
         }
       }

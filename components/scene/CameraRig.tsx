@@ -1,11 +1,14 @@
 'use client';
 
-import { type ComponentRef, useEffect, useMemo, useRef } from 'react';
+import { type ComponentRef, useCallback, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import type { BoundaryShape, CameraPreset } from '@/lib/geometry/types';
+import type { CameraOrbitStep } from '@/store/useUiStore';
 import { createRoomCoordSystem, type RoomCoordSystem } from './AnimeRoomShell';
+
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
 export interface CameraFocusTarget {
   xCm: number;
@@ -17,13 +20,22 @@ export interface CameraRigProps {
   boundary: BoundaryShape;
   cameraPreset: CameraPreset;
   cameraResetCount: number;
+  cameraOrbitStep?: CameraOrbitStep | null;
   isDragging3D: boolean;
   focusTarget?: CameraFocusTarget | null;
+}
+
+interface OrbitArcState {
+  radius: number;
+  yOffset: number;
+  currentAngle: number;
+  targetAngle: number;
 }
 
 interface CameraGoal {
   position: THREE.Vector3;
   target: THREE.Vector3;
+  orbit?: OrbitArcState;
 }
 
 function computePresetPose(preset: CameraPreset, coord: RoomCoordSystem): CameraGoal {
@@ -57,6 +69,7 @@ export function CameraRig({
   boundary,
   cameraPreset,
   cameraResetCount,
+  cameraOrbitStep,
   isDragging3D,
   focusTarget,
 }: CameraRigProps) {
@@ -97,6 +110,75 @@ export function CameraRig({
     goalRef.current = computePresetPose(cameraPreset, coord);
   }, [cameraPreset, cameraResetCount, coord]);
 
+  // Smoothly orbit 90 degrees around the room center/target keeping elevation and distance intact
+  const prevOrbitNonceRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!cameraOrbitStep || cameraOrbitStep.nonce === prevOrbitNonceRef.current) {
+      return;
+    }
+    prevOrbitNonceRef.current = cameraOrbitStep.nonce;
+
+    const rad = (cameraOrbitStep.deltaDeg * Math.PI) / 180;
+    const existingGoal = goalRef.current;
+
+    if (existingGoal?.orbit) {
+      const nextTargetAngle = existingGoal.orbit.targetAngle + rad;
+      const { radius, yOffset, currentAngle } = existingGoal.orbit;
+      const target = existingGoal.target.clone();
+      const position = new THREE.Vector3(
+        target.x + Math.sin(nextTargetAngle) * radius,
+        target.y + yOffset,
+        target.z + Math.cos(nextTargetAngle) * radius,
+      );
+      goalRef.current = {
+        position,
+        target,
+        orbit: {
+          radius,
+          yOffset,
+          currentAngle,
+          targetAngle: nextTargetAngle,
+        },
+      };
+      return;
+    }
+
+    const baseTarget = existingGoal
+      ? existingGoal.target.clone()
+      : controlsRef.current
+        ? controlsRef.current.target.clone()
+        : new THREE.Vector3(0, 0.52, 0);
+    const basePosition = existingGoal
+      ? existingGoal.position.clone()
+      : camera.position.clone();
+    const offset = basePosition.clone().sub(baseTarget);
+    const radius = Math.hypot(offset.x, offset.z);
+    const yOffset = offset.y;
+    const startAngle = Math.atan2(offset.x, offset.z);
+    const targetAngle = startAngle + rad;
+
+    offset.applyAxisAngle(Y_AXIS, rad);
+    const nextPosition = baseTarget.clone().add(offset);
+
+    if (!existingGoal && radius > 0.05) {
+      goalRef.current = {
+        position: nextPosition,
+        target: baseTarget,
+        orbit: {
+          radius,
+          yOffset,
+          currentAngle: startAngle,
+          targetAngle,
+        },
+      };
+    } else {
+      goalRef.current = {
+        position: nextPosition,
+        target: baseTarget,
+      };
+    }
+  }, [cameraOrbitStep, camera]);
+
   // Gently frame a focused spatial issue item when user clicks an issue badge
   const prevFocusNonceRef = useRef<number | null>(null);
   useEffect(() => {
@@ -124,17 +206,9 @@ export function CameraRig({
     };
   }, [focusTarget, coord, camera]);
 
-  // Cancel preset animation the moment the user manually grabs the camera
-  useEffect(() => {
-    const controls = controlsRef.current;
-    if (!controls) return;
-    const handleStart = () => {
-      goalRef.current = null;
-    };
-    controls.addEventListener('start', handleStart);
-    return () => {
-      controls.removeEventListener('start', handleStart);
-    };
+  // Cancel preset or 90-degree orbit animation the moment the user manually grabs the camera
+  const handleControlsStart = useCallback(() => {
+    goalRef.current = null;
   }, []);
 
   useFrame((_, delta) => {
@@ -144,6 +218,28 @@ export function CameraRig({
 
     const dt = Math.min(delta, 0.1);
     const alpha = 1 - Math.exp(-dt * 7.5);
+
+    if (goal.orbit) {
+      goal.orbit.currentAngle += (goal.orbit.targetAngle - goal.orbit.currentAngle) * alpha;
+      controls.target.lerp(goal.target, alpha);
+      camera.position.set(
+        controls.target.x + Math.sin(goal.orbit.currentAngle) * goal.orbit.radius,
+        controls.target.y + goal.orbit.yOffset,
+        controls.target.z + Math.cos(goal.orbit.currentAngle) * goal.orbit.radius,
+      );
+      controls.update();
+
+      if (
+        Math.abs(goal.orbit.targetAngle - goal.orbit.currentAngle) < 0.004 &&
+        controls.target.distanceTo(goal.target) < 0.015
+      ) {
+        camera.position.copy(goal.position);
+        controls.target.copy(goal.target);
+        controls.update();
+        goalRef.current = null;
+      }
+      return;
+    }
 
     camera.position.lerp(goal.position, alpha);
     controls.target.lerp(goal.target, alpha);
@@ -168,13 +264,24 @@ export function CameraRig({
       ref={controlsRef}
       makeDefault
       enabled={!isDragging3D}
+      onStart={handleControlsStart}
+      enableRotate
+      enablePan
+      enableZoom
+      screenSpacePanning
+      touches={{
+        ONE: THREE.TOUCH.ROTATE,
+        TWO: THREE.TOUCH.DOLLY_PAN,
+      }}
       enableDamping
       dampingFactor={0.08}
       rotateSpeed={0.78}
       panSpeed={0.82}
       zoomSpeed={0.92}
       minPolarAngle={0.18}
-      maxPolarAngle={Math.PI / 2 - 0.08}
+      maxPolarAngle={Math.PI / 2 - 0.06}
+      minAzimuthAngle={-Infinity}
+      maxAzimuthAngle={Infinity}
       minDistance={minDistance}
       maxDistance={maxDistance}
     />
