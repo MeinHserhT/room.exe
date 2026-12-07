@@ -4,11 +4,14 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
 import { BudgetSummaryModal } from '@/components/BudgetSummaryModal';
 import { CatalogSidebar } from '@/components/CatalogSidebar';
+import { ExportModal } from '@/components/ExportModal';
 import { InspectorPanel } from '@/components/InspectorPanel';
+import { MobileInspectorSheet } from '@/components/MobileInspectorSheet';
 import { RoomConfigModal } from '@/components/RoomConfigModal';
 import { TemplatePickerModal } from '@/components/TemplatePickerModal';
 import { TopBar } from '@/components/TopBar';
 import { FloorCanvas } from '@/components/canvas/FloorCanvas';
+import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import { analyzeSpatialIssues } from '@/lib/geometry';
 import type { SpatialIssue } from '@/lib/geometry/types';
 import { getTranslations } from '@/lib/i18n';
@@ -97,6 +100,8 @@ function ToastBanner() {
 }
 
 export default function HomePage() {
+  useKeyboardShortcuts();
+
   const project = useLayoutStore((s) => s.project);
   const locale = useUiStore((s) => s.locale);
 
@@ -207,6 +212,11 @@ export default function HomePage() {
       <RoomConfigModal />
       <BudgetSummaryModal />
       <TemplatePickerModal />
+      <ExportModal issues={issues} />
+      <MobileInspectorSheet
+        issues={issues}
+        onJumpToIssue={handleJumpToIssue}
+      />
       <ToastBanner />
     </div>
   );
