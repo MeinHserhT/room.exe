@@ -1,0 +1,320 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { compressToEncodedURIComponent } from 'lz-string';
+import type { LayoutProject, PlacedItem } from './geometry/types';
+import {
+  MAX_HASH_LENGTH,
+  decodeProjectFromHash,
+  encodeProjectToHash,
+  sanitizeProductUrl,
+  validateLayoutProject,
+} from './share';
+
+function makeSampleProject(itemCount = 20): LayoutProject {
+  const items: PlacedItem[] = Array.from({ length: itemCount }, (_, index) => ({
+    id: `item-${index + 1}`,
+    presetId: index === 0 ? 'rug-160x230' : `preset-${index + 1}`,
+    category: index === 0 ? 'decor' : 'furniture',
+    label: `Item ${index + 1}`,
+    x: 10 + (index % 5) * 60,
+    y: 15 + Math.floor(index / 5) * 70,
+    width: 50 + (index % 4) * 15,
+    depth: 40 + (index % 3) * 10,
+    rotation: (index * 90) % 360,
+    clearance: index % 2 === 0 ? { front: 55, left: 10 } : undefined,
+    color: '#CBD5E1',
+    price: 250_000 * (index + 1),
+    link:
+      index % 3 === 0
+        ? `https://example.com/products/item-${index + 1}?ref=room`
+        : undefined,
+    note: index === 1 ? 'Place near power outlet' : undefined,
+    locked: index === 2 ? true : undefined,
+    nonBlocking: index === 0 ? true : undefined,
+  }));
+
+  return {
+    version: 1,
+    id: 'proj-lshape-20',
+    name: 'L-Shape Bedroom Plan',
+    mode: 'room',
+    unit: 'metric',
+    currency: 'USD',
+    activeVariantId: 'var-a',
+    variants: [
+      {
+        id: 'var-a',
+        label: 'Phương án A',
+        boundary: {
+          type: 'l-shape',
+          width: 420,
+          height: 380,
+          cutWidth: 120,
+          cutHeight: 110,
+          cutCorner: 'tr',
+        },
+        openings: [
+          {
+            id: 'op-door',
+            kind: 'door',
+            wall: 'bottom',
+            offset: 40,
+            width: 85,
+            swing: 'in-left',
+          },
+          {
+            id: 'op-window',
+            kind: 'window',
+            wall: 'top',
+            offset: 60,
+            width: 140,
+          },
+          {
+            id: 'op-outlet',
+            kind: 'outlet',
+            wall: 'inner-v',
+            offset: 20,
+            width: 15,
+          },
+        ],
+        items,
+      },
+    ],
+    updatedAt: 1_730_000_000_000,
+  };
+}
+
+describe('sanitizeProductUrl', () => {
+  it('accepts valid http and https URLs and trims whitespace', () => {
+    assert.equal(
+      sanitizeProductUrl('  https://example.com/item/123?a=1  '),
+      'https://example.com/item/123?a=1',
+    );
+    assert.equal(
+      sanitizeProductUrl('http://shop.local/desk'),
+      'http://shop.local/desk',
+    );
+  });
+
+  it('rejects javascript:, data:, file:, relative paths, and empty values', () => {
+    assert.equal(sanitizeProductUrl('javascript:alert(1)'), undefined);
+    assert.equal(sanitizeProductUrl('JAVASCRIPT:alert(document.cookie)'), undefined);
+    assert.equal(sanitizeProductUrl('data:text/html,<script>alert(1)</script>'), undefined);
+    assert.equal(sanitizeProductUrl('file:///etc/passwd'), undefined);
+    assert.equal(sanitizeProductUrl('/relative/path'), undefined);
+    assert.equal(sanitizeProductUrl('//example.com/protocol-relative'), undefined);
+    assert.equal(sanitizeProductUrl('not a url'), undefined);
+    assert.equal(sanitizeProductUrl('   '), undefined);
+    assert.equal(sanitizeProductUrl(undefined), undefined);
+  });
+});
+
+describe('encodeProjectToHash / decodeProjectFromHash', () => {
+  it('round-trips a 20-item L-shape project with nonBlocking and currency', () => {
+    const project = makeSampleProject(20);
+    const hash = encodeProjectToHash(project);
+
+    assert.ok(hash.startsWith('#s='));
+    assert.ok(hash.length < MAX_HASH_LENGTH);
+
+    const decoded = decodeProjectFromHash(hash);
+    assert.ok(decoded !== null);
+    assert.equal(decoded.version, 1);
+    assert.equal(decoded.id, project.id);
+    assert.equal(decoded.currency, 'USD');
+    assert.equal(decoded.variants.length, 1);
+
+    const variant = decoded.variants[0];
+    assert.ok(variant);
+    assert.deepEqual(variant.boundary, project.variants[0]?.boundary);
+    assert.equal(variant.openings.length, 3);
+    assert.equal(variant.items.length, 20);
+    assert.equal(variant.items[0]?.nonBlocking, true);
+    assert.equal(
+      variant.items[0]?.link,
+      'https://example.com/products/item-1?ref=room',
+    );
+    assert.equal(variant.items[2]?.locked, true);
+    assert.deepEqual(variant.items[0]?.clearance, { front: 55, left: 10 });
+
+    // Also accepts hash without leading '#'
+    const decodedWithoutPound = decodeProjectFromHash(hash.slice(1));
+    assert.deepEqual(decodedWithoutPound, decoded);
+  });
+
+  it('returns null for corrupted, truncated, empty, or unrelated hashes', () => {
+    const validHash = encodeProjectToHash(makeSampleProject(3));
+    const truncated = validHash.slice(0, Math.floor(validHash.length / 2));
+
+    assert.equal(decodeProjectFromHash(''), null);
+    assert.equal(decodeProjectFromHash('#'), null);
+    assert.equal(decodeProjectFromHash('#s='), null);
+    assert.equal(decodeProjectFromHash('#other=abc'), null);
+    assert.equal(decodeProjectFromHash('#s=%%%not-valid-lz%%%'), null);
+    assert.equal(decodeProjectFromHash(truncated), null);
+  });
+
+  it('rejects oversized hashes exceeding MAX_HASH_LENGTH', () => {
+    const oversized = `#s=${'A'.repeat(MAX_HASH_LENGTH + 1)}`;
+    assert.equal(decodeProjectFromHash(oversized), null);
+  });
+
+  it('strips javascript: and data: links while preserving valid https:// links', () => {
+    const project = makeSampleProject(3);
+    const items = project.variants[0]?.items;
+    assert.ok(items && items[0] && items[1] && items[2]);
+
+    items[0].link = 'javascript:alert(1)';
+    items[1].link = 'data:text/html,<svg onload=alert(1)>';
+    items[2].link = 'https://ikea.com/vn/p/desk-140';
+
+    const decoded = decodeProjectFromHash(encodeProjectToHash(project));
+    assert.ok(decoded !== null);
+
+    const decodedItems = decoded.variants[0]?.items;
+    assert.ok(decodedItems);
+    assert.equal(decodedItems[0]?.link, undefined);
+    assert.equal(decodedItems[1]?.link, undefined);
+    assert.equal(decodedItems[2]?.link, 'https://ikea.com/vn/p/desk-140');
+  });
+
+  it('rejects NaN, Infinity, zero, and negative dimensions', () => {
+    const base = makeSampleProject(1);
+
+    const badCases: unknown[] = [
+      // Negative rect width
+      {
+        ...base,
+        variants: [
+          {
+            ...base.variants[0],
+            boundary: { type: 'rect', width: -300, height: 400 },
+          },
+        ],
+      },
+      // Zero height
+      {
+        ...base,
+        variants: [
+          {
+            ...base.variants[0],
+            boundary: { type: 'rect', width: 300, height: 0 },
+          },
+        ],
+      },
+      // L-shape cutout >= outer dimension
+      {
+        ...base,
+        variants: [
+          {
+            ...base.variants[0],
+            boundary: {
+              type: 'l-shape',
+              width: 300,
+              height: 400,
+              cutWidth: 300,
+              cutHeight: 100,
+              cutCorner: 'tl',
+            },
+          },
+        ],
+      },
+      // NaN item width
+      {
+        ...base,
+        variants: [
+          {
+            ...base.variants[0],
+            items: [{ ...base.variants[0]!.items[0], width: Number.NaN }],
+          },
+        ],
+      },
+      // Infinity item depth
+      {
+        ...base,
+        variants: [
+          {
+            ...base.variants[0],
+            items: [{ ...base.variants[0]!.items[0], depth: Number.POSITIVE_INFINITY }],
+          },
+        ],
+      },
+      // Negative item depth
+      {
+        ...base,
+        variants: [
+          {
+            ...base.variants[0],
+            items: [{ ...base.variants[0]!.items[0], depth: -20 }],
+          },
+        ],
+      },
+      // Negative opening offset
+      {
+        ...base,
+        variants: [
+          {
+            ...base.variants[0],
+            openings: [{ ...base.variants[0]!.openings[0], offset: -5 }],
+          },
+        ],
+      },
+      // Invalid wall side
+      {
+        ...base,
+        variants: [
+          {
+            ...base.variants[0],
+            openings: [{ ...base.variants[0]!.openings[0], wall: 'diagonal' }],
+          },
+        ],
+      },
+      // Invalid nonBlocking type
+      {
+        ...base,
+        variants: [
+          {
+            ...base.variants[0],
+            items: [{ ...base.variants[0]!.items[0], nonBlocking: 'yes' }],
+          },
+        ],
+      },
+      // Mismatched activeVariantId
+      {
+        ...base,
+        activeVariantId: 'non-existent-variant',
+      },
+      // Oversized boundary (> 2000 cm)
+      {
+        ...base,
+        variants: [
+          {
+            ...base.variants[0],
+            boundary: { type: 'rect', width: 2500, height: 400 },
+          },
+        ],
+      },
+      // Oversized item width (> 2000 cm)
+      {
+        ...base,
+        variants: [
+          {
+            ...base.variants[0],
+            items: [{ ...base.variants[0]!.items[0], width: 2500 }],
+          },
+        ],
+      },
+      // Invalid version
+      {
+        ...base,
+        version: 2,
+      },
+    ];
+
+    for (const bad of badCases) {
+      assert.equal(validateLayoutProject(bad), null);
+      const hash = `#s=${compressToEncodedURIComponent(JSON.stringify(bad))}`;
+      assert.equal(decodeProjectFromHash(hash), null);
+    }
+  });
+});

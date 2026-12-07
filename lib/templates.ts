@@ -1,0 +1,532 @@
+import { createPlacedItemFromPreset, getPresetById } from './catalog';
+import type {
+  BoundaryShape,
+  CatalogPreset,
+  Currency,
+  ItemClearance,
+  LayoutProject,
+  LayoutVariant,
+  Locale,
+  PlacedItem,
+  WallOpening,
+  WorkspaceMode,
+} from './geometry/types';
+
+export interface RoomTemplate {
+  id: string;
+  mode: WorkspaceMode;
+  name: Record<Locale, string>;
+  description: Record<Locale, string>;
+  boundary: BoundaryShape;
+  currency: Currency;
+  variantCount: number;
+  itemCount: number;
+  createProject: (locale: Locale) => LayoutProject;
+}
+
+export const DEFAULT_TEMPLATE_ID = 'rental-room-15m2';
+
+function requirePreset(id: string): CatalogPreset {
+  const preset = getPresetById(id);
+  if (!preset) {
+    throw new Error(`Missing catalog preset "${id}" for room template.`);
+  }
+  return preset;
+}
+
+/**
+ * Helper to place a preset using its visual post-rotation top-left corner `(vx, vy)`
+ * for 0/90/180/270 degree rotations so coordinates are unambiguous and flush alignments
+ * remain exact in cm.
+ */
+function placeAlignedItem(args: {
+  id: string;
+  presetId: string;
+  locale: Locale;
+  vx: number;
+  vy: number;
+  rotation?: 0 | 90 | 180 | 270;
+  width?: number;
+  depth?: number;
+  price?: number;
+  clearance?: ItemClearance | null;
+}): PlacedItem {
+  const preset = requirePreset(args.presetId);
+  const width = args.width ?? preset.defaultWidth;
+  const depth = args.depth ?? preset.defaultDepth;
+  const rotation = args.rotation ?? 0;
+
+  let x = args.vx;
+  let y = args.vy;
+
+  if (rotation === 90 || rotation === 270) {
+    const cx = args.vx + depth / 2;
+    const cy = args.vy + width / 2;
+    x = cx - width / 2;
+    y = cy - depth / 2;
+  }
+
+  return createPlacedItemFromPreset(preset, {
+    id: args.id,
+    x,
+    y,
+    width,
+    depth,
+    rotation,
+    locale: args.locale,
+    ...(args.price !== undefined ? { price: args.price } : {}),
+    ...(args.clearance !== undefined ? { clearance: args.clearance } : {}),
+  });
+}
+
+function buildRentalRoom15m2(locale: Locale): LayoutProject {
+  const boundary: BoundaryShape = {
+    type: 'rect',
+    width: 350,
+    height: 450,
+  };
+
+  const makeSharedOpenings = (prefix: string): WallOpening[] => [
+    {
+      id: `${prefix}-door-main`,
+      kind: 'door',
+      wall: 'bottom',
+      offset: 245,
+      width: 85,
+      swing: 'in-right',
+    },
+    {
+      id: `${prefix}-window-top`,
+      kind: 'window',
+      wall: 'top',
+      offset: 165,
+      width: 140,
+    },
+    {
+      id: `${prefix}-outlet-left`,
+      kind: 'outlet',
+      wall: 'left',
+      offset: 220,
+      width: 15,
+    },
+    {
+      id: `${prefix}-outlet-right`,
+      kind: 'outlet',
+      wall: 'right',
+      offset: 75,
+      width: 15,
+    },
+  ];
+
+  // Option A: Bed in top-left, desk & chair on right wall, fridge + wardrobe along left/bottom-left.
+  const variantA: LayoutVariant = {
+    id: 'var-a',
+    label: locale === 'vi' ? 'Phương án A' : 'Option A',
+    boundary: { ...boundary },
+    openings: makeSharedOpenings('a'),
+    items: [
+      placeAlignedItem({
+        id: 'a-rug',
+        presetId: 'rug-160x230',
+        locale,
+        vx: 130,
+        vy: 120,
+        width: 140,
+        depth: 200,
+        price: 750_000,
+      }),
+      placeAlignedItem({
+        id: 'a-bed',
+        presetId: 'bed-160',
+        locale,
+        vx: 0,
+        vy: 0,
+        rotation: 0,
+        price: 3_200_000,
+      }),
+      placeAlignedItem({
+        id: 'a-nightstand',
+        presetId: 'nightstand',
+        locale,
+        vx: 160,
+        vy: 0,
+        rotation: 0,
+        price: 650_000,
+      }),
+      placeAlignedItem({
+        id: 'a-desk',
+        presetId: 'desk-120',
+        locale,
+        vx: 290,
+        vy: 100,
+        rotation: 90,
+        price: 1_450_000,
+        clearance: null, // Physical chair occupies the sitting area in front of desk
+      }),
+      placeAlignedItem({
+        id: 'a-chair',
+        presetId: 'ergo-chair',
+        locale,
+        vx: 225,
+        vy: 125,
+        rotation: 270,
+        price: 1_600_000,
+      }),
+      placeAlignedItem({
+        id: 'a-fridge',
+        presetId: 'fridge',
+        locale,
+        vx: 0,
+        vy: 265,
+        rotation: 270,
+        price: 3_900_000,
+      }),
+      placeAlignedItem({
+        id: 'a-wardrobe',
+        presetId: 'wardrobe-2door',
+        locale,
+        vx: 0,
+        vy: 390,
+        rotation: 180,
+        price: 2_800_000,
+      }),
+    ],
+  };
+
+  // Option B: Desk directly under top window, wardrobe in top-left, bed rotated in bottom-left, open center walkway.
+  const variantB: LayoutVariant = {
+    id: 'var-b',
+    label: locale === 'vi' ? 'Phương án B' : 'Option B',
+    boundary: { ...boundary },
+    openings: makeSharedOpenings('b'),
+    items: [
+      placeAlignedItem({
+        id: 'b-rug',
+        presetId: 'rug-160x230',
+        locale,
+        vx: 90,
+        vy: 120,
+        width: 150,
+        depth: 180,
+        price: 750_000,
+      }),
+      placeAlignedItem({
+        id: 'b-wardrobe',
+        presetId: 'wardrobe-2door',
+        locale,
+        vx: 0,
+        vy: 0,
+        rotation: 270,
+        price: 2_800_000,
+      }),
+      placeAlignedItem({
+        id: 'b-desk',
+        presetId: 'desk-140',
+        locale,
+        vx: 210,
+        vy: 0,
+        rotation: 0,
+        price: 1_650_000,
+        clearance: null, // Physical chair occupies the sitting area in front of desk
+      }),
+      placeAlignedItem({
+        id: 'b-chair',
+        presetId: 'ergo-chair',
+        locale,
+        vx: 220,
+        vy: 70,
+        rotation: 180,
+        price: 1_600_000,
+      }),
+      placeAlignedItem({
+        id: 'b-fridge',
+        presetId: 'fridge',
+        locale,
+        vx: 285,
+        vy: 205,
+        rotation: 90,
+        price: 3_900_000,
+      }),
+      placeAlignedItem({
+        id: 'b-nightstand',
+        presetId: 'nightstand',
+        locale,
+        vx: 0,
+        vy: 245,
+        rotation: 270,
+        price: 650_000,
+      }),
+      placeAlignedItem({
+        id: 'b-bed',
+        presetId: 'bed-160',
+        locale,
+        vx: 0,
+        vy: 290,
+        rotation: 270,
+        price: 3_200_000,
+      }),
+    ],
+  };
+
+  return {
+    version: 1,
+    id: 'proj-rental-room-15m2',
+    name: locale === 'vi' ? 'Phòng trọ 15.7 m²' : 'Studio rental 15.7 m²',
+    mode: 'room',
+    unit: 'metric',
+    currency: 'VND',
+    activeVariantId: variantA.id,
+    variants: [variantA, variantB],
+    updatedAt: Date.now(),
+  };
+}
+
+function buildLShapeBedroom(locale: Locale): LayoutProject {
+  const boundary: BoundaryShape = {
+    type: 'l-shape',
+    width: 360,
+    height: 420,
+    cutWidth: 120,
+    cutHeight: 140,
+    cutCorner: 'tr',
+  };
+
+  const variantA: LayoutVariant = {
+    id: 'var-a',
+    label: locale === 'vi' ? 'Phương án A' : 'Option A',
+    boundary: { ...boundary },
+    openings: [
+      {
+        id: 'l-door-main',
+        kind: 'door',
+        wall: 'bottom',
+        offset: 255,
+        width: 85,
+        swing: 'in-right',
+      },
+      {
+        id: 'l-window-top',
+        kind: 'window',
+        wall: 'top',
+        offset: 50,
+        width: 140,
+      },
+      {
+        id: 'l-outlet-left',
+        kind: 'outlet',
+        wall: 'left',
+        offset: 260,
+        width: 15,
+      },
+      {
+        id: 'l-outlet-inner',
+        kind: 'outlet',
+        wall: 'inner-v',
+        offset: 60,
+        width: 15,
+      },
+    ],
+    items: [
+      placeAlignedItem({
+        id: 'l-rug',
+        presetId: 'rug-160x230',
+        locale,
+        vx: 90,
+        vy: 180,
+        width: 140,
+        depth: 200,
+        price: 750_000,
+      }),
+      placeAlignedItem({
+        id: 'l-desk',
+        presetId: 'desk-140',
+        locale,
+        vx: 0,
+        vy: 0,
+        rotation: 0,
+        price: 1_650_000,
+        clearance: null, // Physical chair occupies the sitting area in front of desk
+      }),
+      placeAlignedItem({
+        id: 'l-chair',
+        presetId: 'ergo-chair',
+        locale,
+        vx: 65,
+        vy: 70,
+        rotation: 180,
+        price: 1_600_000,
+      }),
+      placeAlignedItem({
+        id: 'l-wardrobe',
+        presetId: 'wardrobe-2door',
+        locale,
+        vx: 240,
+        vy: 140,
+        rotation: 0,
+        price: 2_800_000,
+      }),
+      placeAlignedItem({
+        id: 'l-nightstand',
+        presetId: 'nightstand',
+        locale,
+        vx: 0,
+        vy: 215,
+        rotation: 270,
+        price: 650_000,
+      }),
+      placeAlignedItem({
+        id: 'l-bed',
+        presetId: 'bed-160',
+        locale,
+        vx: 0,
+        vy: 260,
+        rotation: 270,
+        price: 3_200_000,
+      }),
+    ],
+  };
+
+  return {
+    version: 1,
+    id: 'proj-l-shape-bedroom',
+    name: locale === 'vi' ? 'Phòng ngủ chữ L' : 'L-shaped bedroom',
+    mode: 'room',
+    unit: 'metric',
+    currency: 'VND',
+    activeVariantId: variantA.id,
+    variants: [variantA],
+    updatedAt: Date.now(),
+  };
+}
+
+function buildEmptyRoom(locale: Locale): LayoutProject {
+  const boundary: BoundaryShape = {
+    type: 'rect',
+    width: 350,
+    height: 400,
+  };
+
+  const variantA: LayoutVariant = {
+    id: 'var-a',
+    label: locale === 'vi' ? 'Phương án A' : 'Option A',
+    boundary: { ...boundary },
+    openings: [
+      {
+        id: 'empty-door',
+        kind: 'door',
+        wall: 'bottom',
+        offset: 245,
+        width: 85,
+        swing: 'in-right',
+      },
+      {
+        id: 'empty-window',
+        kind: 'window',
+        wall: 'top',
+        offset: 105,
+        width: 140,
+      },
+      {
+        id: 'empty-outlet',
+        kind: 'outlet',
+        wall: 'left',
+        offset: 180,
+        width: 15,
+      },
+    ],
+    items: [],
+  };
+
+  return {
+    version: 1,
+    id: 'proj-empty-room',
+    name: locale === 'vi' ? 'Phòng trống 14 m²' : 'Empty room 14 m²',
+    mode: 'room',
+    unit: 'metric',
+    currency: 'VND',
+    activeVariantId: variantA.id,
+    variants: [variantA],
+    updatedAt: Date.now(),
+  };
+}
+
+export const ROOM_TEMPLATES: RoomTemplate[] = [
+  {
+    id: 'rental-room-15m2',
+    mode: 'room',
+    name: {
+      vi: 'Phòng trọ 15.7 m²',
+      en: 'Studio rental 15.7 m²',
+    },
+    description: {
+      vi: 'Mặt bằng 3.5 × 4.5 m kèm sẵn 2 phương án kê giường, bàn làm việc, tủ và tủ lạnh để so sánh.',
+      en: '3.5 × 4.5 m studio with two ready-to-compare layouts for bed, work desk, wardrobe, and fridge.',
+    },
+    boundary: { type: 'rect', width: 350, height: 450 },
+    currency: 'VND',
+    variantCount: 2,
+    itemCount: 7,
+    createProject: buildRentalRoom15m2,
+  },
+  {
+    id: 'l-shape-bedroom',
+    mode: 'room',
+    name: {
+      vi: 'Phòng ngủ chữ L',
+      en: 'L-shaped bedroom',
+    },
+    description: {
+      vi: 'Phòng 3.6 × 4.2 m có góc khuyết WC/cột. Tận dụng hốc tường cho bàn làm việc và tủ quần áo.',
+      en: '3.6 × 4.2 m bedroom with a corner cutout, using the alcove for a desk and wardrobe.',
+    },
+    boundary: {
+      type: 'l-shape',
+      width: 360,
+      height: 420,
+      cutWidth: 120,
+      cutHeight: 140,
+      cutCorner: 'tr',
+    },
+    currency: 'VND',
+    variantCount: 1,
+    itemCount: 6,
+    createProject: buildLShapeBedroom,
+  },
+  {
+    id: 'empty-room',
+    mode: 'room',
+    name: {
+      vi: 'Phòng trống',
+      en: 'Empty room',
+    },
+    description: {
+      vi: 'Mặt bằng 3.5 × 4 m có sẵn cửa ra vào, cửa sổ và ổ cắm để tự kê đồ từ đầu.',
+      en: 'Blank 3.5 × 4 m room with a door, window, and outlet so you can arrange from scratch.',
+    },
+    boundary: { type: 'rect', width: 350, height: 400 },
+    currency: 'VND',
+    variantCount: 1,
+    itemCount: 0,
+    createProject: buildEmptyRoom,
+  },
+];
+
+export function getTemplateById(templateId: string): RoomTemplate | undefined {
+  return ROOM_TEMPLATES.find((template) => template.id === templateId);
+}
+
+export function createProjectFromTemplate(
+  templateId: string,
+  locale: Locale,
+): LayoutProject {
+  const template =
+    getTemplateById(templateId) ??
+    getTemplateById(DEFAULT_TEMPLATE_ID) ??
+    ROOM_TEMPLATES[0];
+
+  if (!template) {
+    throw new Error('No room templates are registered.');
+  }
+
+  return template.createProject(locale);
+}

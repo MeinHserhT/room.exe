@@ -1,0 +1,275 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Surfaces */
+  --bg-canvas: #F7F8FA;
+  --bg-panel: #FFFFFF;
+  --bg-surface: #EFF2F6;
+  --bg-surface-hover: #E5E9F0;
+
+  /* Typography */
+  --text-primary: #0F172A;
+  --text-muted: #475569;
+
+  /* Borders */
+  --border-subtle: #E2E8F0;
+  --border-strong: #CBD5E1;
+
+  /* Single Cobalt Accent */
+  --accent: #1D4ED8;
+  --accent-solid: #1D4ED8;
+  --accent-solid-hover: #1E40AF;
+  --accent-fg: #FFFFFF;
+  --accent-soft: rgba(29, 78, 216, 0.1);
+  --accent-ring: rgba(29, 78, 216, 0.35);
+
+  /* Architectural Canvas */
+  --canvas-floor: #FFFFFF;
+  --canvas-wall: #1E293B;
+  --canvas-grid-minor: #E8EDF3;
+  --canvas-grid-major: #CFD8E3;
+  --canvas-desk-surface: #F4EFE6;
+  --item-fill-neutral: #F8FAFC;
+  --item-stroke: #334155;
+  --clearance-fill: rgba(29, 78, 216, 0.08);
+  --clearance-stroke: rgba(29, 78, 216, 0.45);
+  --snap-guide: #1D4ED8;
+  --measure-line: #475569;
+
+  /* Semantic Status (spatial errors & clearance warnings only) */
+  --status-error: #DC2626;
+  --status-error-text: #B91C1C;
+  --status-error-soft: rgba(220, 38, 38, 0.12);
+  --status-warning: #D97706;
+  --status-warning-text: #92400E;
+  --status-warning-soft: rgba(217, 119, 6, 0.14);
+  --status-success: #166534;
+  --status-success-soft: rgba(21, 128, 61, 0.12);
+
+  /* Typography Scale */
+  --text-heading: 1rem;
+  --text-body: 0.875rem;
+  --text-sm: 0.8125rem;
+
+  /* Radii (nested rule: inner = outer - padding) */
+  --radius-panel: 12px;
+  --radius-control: 8px;
+  --radius-inner: 6px;
+  --radius-chip: 4px;
+
+  /* Elevation */
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-panel: 0 4px 16px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.04);
+  --shadow-modal: 0 16px 40px rgba(15, 23, 42, 0.14), 0 2px 8px rgba(15, 23, 42, 0.06);
+
+  /* Motion Tokens */
+  --ease-out-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: var(--ease-out-smooth);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-fast: 150ms;
+  --dur-base: 240ms;
+  --dur-slow: 380ms;
+  --stagger: 30ms;
+  --press-scale: 0.97;
+  --popover-scale: 0.95;
+}
+
+.dark,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --bg-canvas: #0F141B;
+  --bg-panel: #161D27;
+  --bg-surface: #1E2736;
+  --bg-surface-hover: #263245;
+
+  /* Typography */
+  --text-primary: #F1F5F9;
+  --text-muted: #94A3B8;
+
+  /* Borders */
+  --border-subtle: #253041;
+  --border-strong: #36455B;
+
+  /* Single Cobalt Accent */
+  --accent: #60A5FA;
+  --accent-solid: #2563EB;
+  --accent-solid-hover: #1D4ED8;
+  --accent-fg: #FFFFFF;
+  --accent-soft: rgba(96, 165, 250, 0.14);
+  --accent-ring: rgba(96, 165, 250, 0.42);
+
+  /* Architectural Canvas */
+  --canvas-floor: #131A24;
+  --canvas-wall: #CBD5E1;
+  --canvas-grid-minor: #1A2330;
+  --canvas-grid-major: #263347;
+  --canvas-desk-surface: #1F2630;
+  --item-fill-neutral: #1E2736;
+  --item-stroke: #CBD5E1;
+  --clearance-fill: rgba(96, 165, 250, 0.12);
+  --clearance-stroke: rgba(96, 165, 250, 0.55);
+  --snap-guide: #60A5FA;
+  --measure-line: #94A3B8;
+
+  /* Semantic Status */
+  --status-error: #F87171;
+  --status-error-text: #FCA5A5;
+  --status-error-soft: rgba(248, 113, 113, 0.16);
+  --status-warning: #FBBF24;
+  --status-warning-text: #FCD34D;
+  --status-warning-soft: rgba(251, 191, 36, 0.16);
+  --status-success: #4ADE80;
+  --status-success-soft: rgba(74, 222, 128, 0.15);
+
+  /* Elevation */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-panel: 0 6px 20px rgba(0, 0, 0, 0.36), 0 1px 3px rgba(0, 0, 0, 0.24);
+  --shadow-modal: 0 20px 48px rgba(0, 0, 0, 0.52), 0 4px 12px rgba(0, 0, 0, 0.32);
+}
+
+@theme inline {
+  --color-canvas: var(--bg-canvas);
+  --color-panel: var(--bg-panel);
+  --color-surface: var(--bg-surface);
+  --color-surface-hover: var(--bg-surface-hover);
+  --color-ink: var(--text-primary);
+  --color-muted: var(--text-muted);
+  --color-border-subtle: var(--border-subtle);
+  --color-border-strong: var(--border-strong);
+  --color-accent: var(--accent);
+  --color-accent-solid: var(--accent-solid);
+  --color-accent-solid-hover: var(--accent-solid-hover);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-status-error: var(--status-error);
+  --color-status-error-text: var(--status-error-text);
+  --color-status-error-soft: var(--status-error-soft);
+  --color-status-warning: var(--status-warning);
+  --color-status-warning-text: var(--status-warning-text);
+  --color-status-warning-soft: var(--status-warning-soft);
+  --color-status-success: var(--status-success);
+  --color-status-success-soft: var(--status-success-soft);
+  --font-sans: var(--font-be-vietnam-pro), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+/* Tabular figures for dimensions, coordinates, and pricing */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hide scrollbars cleanly on compact horizontal segmented bars */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Instant theme switching: freeze surface transitions for 1 paint frame, keep icon swap smooth */
+html.theme-switching *:not(.theme-icon),
+html.theme-switching *:not(.theme-icon)::before,
+html.theme-switching *:not(.theme-icon)::after {
+  transition-duration: 0ms !important;
+  transition-delay: 0ms !important;
+}
+
+.theme-icon {
+  transition:
+    transform 300ms var(--ease-out-smooth),
+    opacity 300ms var(--ease-out-smooth);
+}
+
+/* Explicit user-triggered smooth ease-out utility */
+.ui-ease {
+  transition-timing-function: var(--ease-out-smooth);
+  transition-duration: var(--dur-base);
+}
+
+.ui-press {
+  transition:
+    transform var(--dur-fast) var(--ease-out-smooth),
+    background-color var(--dur-fast) var(--ease-out-smooth),
+    color var(--dur-fast) var(--ease-out-smooth),
+    border-color var(--dur-fast) var(--ease-out-smooth);
+}
+
+.ui-press:active:not(:disabled) {
+  transform: scale(var(--press-scale));
+}
+
+/* Accordions & collapsible drawers (.collapsible + .collapsible-inner with .ui-ease) */
+.collapsible {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--dur-slow) var(--ease-out-smooth),
+    opacity 280ms var(--ease-out-smooth);
+}
+
+.collapsible[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.collapsible-inner {
+  overflow: hidden;
+  transform: translateY(-6px);
+  transition: transform var(--dur-slow) var(--ease-out-smooth);
+}
+
+.collapsible[data-open="true"] > .collapsible-inner {
+  transform: translateY(0);
+}
+
+/* Scoped prefers-reduced-motion: suppress ambient motion, keep explicit .ui-ease disclosures */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+
+  *:not(.ui-ease),
+  *:not(.ui-ease)::before,
+  *:not(.ui-ease)::after {
+    transition-duration: 0.01ms !important;
+  }
+}

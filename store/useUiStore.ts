@@ -1,0 +1,302 @@
+import { create } from 'zustand';
+import type { Locale } from '../lib/geometry/types';
+
+export const THEME_STORAGE_KEY = 'room-exe-theme';
+export const LOCALE_STORAGE_KEY = 'room-exe-locale';
+export const MIN_ZOOM = 0.25;
+export const MAX_ZOOM = 4;
+
+export type ThemeMode = 'light' | 'dark';
+export type ActiveModal = null | 'room-config' | 'budget' | 'templates' | 'export';
+export type MobileSheet = null | 'catalog' | 'inspector' | 'menu';
+export type ToastKind = 'info' | 'success' | 'error';
+
+export interface PanOffset {
+  x: number;
+  y: number;
+}
+
+export interface ToastMessage {
+  id: number;
+  message: string;
+  kind: ToastKind;
+}
+
+export interface UiStoreState {
+  selectedItemId: string | null;
+  selectedOpeningId: string | null;
+  zoom: number;
+  pan: PanOffset;
+  fitRequestCount: number;
+  showGrid: boolean;
+  showClearance: boolean;
+  showMeasurements: boolean;
+  showIssues: boolean;
+  locale: Locale;
+  theme: ThemeMode;
+  activeModal: ActiveModal;
+  focusedIssueId: string | null;
+  mobileSheet: MobileSheet;
+  toast: ToastMessage | null;
+}
+
+export interface UiStoreActions {
+  selectItem: (id: string | null) => void;
+  selectOpening: (id: string | null) => void;
+  clearSelection: () => void;
+  setZoom: (zoom: number) => void;
+  setPan: (pan: PanOffset) => void;
+  requestFitToScreen: () => void;
+  toggleGrid: () => void;
+  toggleClearance: () => void;
+  toggleMeasurements: () => void;
+  toggleIssues: () => void;
+  setLocale: (locale: Locale) => void;
+  hydratePreferences: () => void;
+  setTheme: (theme: ThemeMode) => void;
+  toggleTheme: () => void;
+  setActiveModal: (modal: ActiveModal) => void;
+  setFocusedIssueId: (issueId: string | null) => void;
+  setMobileSheet: (sheet: MobileSheet) => void;
+  showToast: (message: string, kind?: ToastKind) => void;
+  clearToast: (id?: number) => void;
+}
+
+export type UiStore = UiStoreState & UiStoreActions;
+
+let toastIdCounter = 0;
+let themeSwitchRaf1: number | null = null;
+let themeSwitchRaf2: number | null = null;
+
+function clampZoom(value: number): number {
+  if (!Number.isFinite(value)) return 1;
+  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, value));
+}
+
+function applyThemeToDom(theme: ThemeMode, instantSwitch: boolean): void {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  const canUseRaf =
+    typeof window !== 'undefined' &&
+    typeof window.requestAnimationFrame === 'function' &&
+    typeof window.cancelAnimationFrame === 'function';
+
+  if (instantSwitch && canUseRaf) {
+    if (themeSwitchRaf1 !== null) {
+      window.cancelAnimationFrame(themeSwitchRaf1);
+      themeSwitchRaf1 = null;
+    }
+    if (themeSwitchRaf2 !== null) {
+      window.cancelAnimationFrame(themeSwitchRaf2);
+      themeSwitchRaf2 = null;
+    }
+    root.classList.add('theme-switching');
+  }
+
+  root.dataset.theme = theme;
+  if (theme === 'dark') {
+    root.classList.add('dark');
+  } else {
+    root.classList.remove('dark');
+  }
+
+  if (instantSwitch && canUseRaf) {
+    // Keep html.theme-switching for one full paint frame so surfaces switch
+    // instantaneously while .theme-icon remains exempt for smooth icon transition.
+    themeSwitchRaf1 = window.requestAnimationFrame(() => {
+      themeSwitchRaf1 = null;
+      themeSwitchRaf2 = window.requestAnimationFrame(() => {
+        themeSwitchRaf2 = null;
+        root.classList.remove('theme-switching');
+      });
+    });
+  }
+}
+
+function persistStorage(key: string, value: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Safely ignore storage errors in private browsing or restricted frames
+  }
+}
+
+function readStoredTheme(): ThemeMode {
+  if (typeof window === 'undefined') return 'light';
+  try {
+    const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (stored === 'dark' || stored === 'light') {
+      return stored;
+    }
+  } catch {
+    // Ignore storage read failure
+  }
+
+  if (typeof document !== 'undefined') {
+    const domTheme = document.documentElement.dataset.theme;
+    if (domTheme === 'dark' || domTheme === 'light') {
+      return domTheme;
+    }
+  }
+
+  try {
+    if (
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-color-scheme: dark)').matches
+    ) {
+      return 'dark';
+    }
+  } catch {
+    // Ignore matchMedia failure
+  }
+
+  return 'light';
+}
+
+function readStoredLocale(): Locale {
+  if (typeof window === 'undefined') return 'vi';
+  try {
+    const stored = window.localStorage.getItem(LOCALE_STORAGE_KEY);
+    if (stored === 'vi' || stored === 'en') {
+      return stored;
+    }
+  } catch {
+    // Ignore storage read failure
+  }
+  return 'vi';
+}
+
+export const useUiStore = create<UiStore>((set, get) => ({
+  selectedItemId: null,
+  selectedOpeningId: null,
+  zoom: 1,
+  pan: { x: 0, y: 0 },
+  fitRequestCount: 0,
+  showGrid: true,
+  showClearance: true,
+  showMeasurements: true,
+  showIssues: true,
+  locale: 'vi',
+  theme: 'light',
+  activeModal: null,
+  focusedIssueId: null,
+  mobileSheet: null,
+  toast: null,
+
+  selectItem: (id) => {
+    set({
+      selectedItemId: id,
+      selectedOpeningId: null,
+    });
+  },
+
+  selectOpening: (id) => {
+    set({
+      selectedOpeningId: id,
+      selectedItemId: null,
+    });
+  },
+
+  clearSelection: () => {
+    set({
+      selectedItemId: null,
+      selectedOpeningId: null,
+      focusedIssueId: null,
+    });
+  },
+
+  setZoom: (zoom) => {
+    if (!Number.isFinite(zoom)) return;
+    set({ zoom: clampZoom(zoom) });
+  },
+
+  setPan: (pan) => {
+    if (!Number.isFinite(pan.x) || !Number.isFinite(pan.y)) return;
+    set({ pan: { x: pan.x, y: pan.y } });
+  },
+
+  requestFitToScreen: () => {
+    set((state) => ({ fitRequestCount: state.fitRequestCount + 1 }));
+  },
+
+  toggleGrid: () => {
+    set((state) => ({ showGrid: !state.showGrid }));
+  },
+
+  toggleClearance: () => {
+    set((state) => ({ showClearance: !state.showClearance }));
+  },
+
+  toggleMeasurements: () => {
+    set((state) => ({ showMeasurements: !state.showMeasurements }));
+  },
+
+  toggleIssues: () => {
+    set((state) => ({ showIssues: !state.showIssues }));
+  },
+
+  setLocale: (locale) => {
+    persistStorage(LOCALE_STORAGE_KEY, locale);
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = locale;
+    }
+    set({ locale });
+  },
+
+  hydratePreferences: () => {
+    if (typeof window === 'undefined') return;
+    const theme = readStoredTheme();
+    const locale = readStoredLocale();
+
+    applyThemeToDom(theme, false);
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = locale;
+    }
+
+    set({ theme, locale });
+  },
+
+  setTheme: (theme) => {
+    persistStorage(THEME_STORAGE_KEY, theme);
+    applyThemeToDom(theme, true);
+    set({ theme });
+  },
+
+  toggleTheme: () => {
+    const next: ThemeMode = get().theme === 'dark' ? 'light' : 'dark';
+    get().setTheme(next);
+  },
+
+  setActiveModal: (activeModal) => {
+    set({ activeModal });
+  },
+
+  setFocusedIssueId: (focusedIssueId) => {
+    set({ focusedIssueId });
+  },
+
+  setMobileSheet: (mobileSheet) => {
+    set({ mobileSheet });
+  },
+
+  showToast: (message, kind = 'info') => {
+    toastIdCounter += 1;
+    set({
+      toast: {
+        id: toastIdCounter,
+        message,
+        kind,
+      },
+    });
+  },
+
+  clearToast: (id) => {
+    set((state) => {
+      if (id !== undefined && state.toast?.id !== id) {
+        return state;
+      }
+      return { toast: null };
+    });
+  },
+}));
