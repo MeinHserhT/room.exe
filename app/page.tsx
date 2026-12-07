@@ -74,7 +74,6 @@ function ToastBanner() {
     return () => window.clearTimeout(timer);
   }, [toast, clearToast]);
 
-  const isVisible = toast !== null;
   const kind = toast?.kind ?? 'info';
 
   return (
@@ -83,39 +82,35 @@ function ToastBanner() {
       aria-atomic="true"
       className="pointer-events-none fixed inset-x-0 bottom-[142px] z-50 flex justify-center px-4 lg:bottom-20"
     >
-      <div
-        role="status"
-        className={`flex max-w-md items-center gap-2.5 rounded-[var(--radius-panel)] border bg-panel px-3.5 py-2.5 shadow-[var(--shadow-panel)] transition-[opacity,transform] ui-ease ${
-          isVisible
-            ? 'pointer-events-auto translate-y-0 opacity-100'
-            : 'pointer-events-none translate-y-2 opacity-0'
-        } ${
-          kind === 'success'
-            ? 'border-status-success/40'
-            : kind === 'error'
-              ? 'border-status-error/50'
-              : 'border-border-subtle'
-        }`}
-      >
-        {kind === 'success' ? (
-          <CheckCircle2
-            className="h-4 w-4 shrink-0 text-status-success"
-            aria-hidden="true"
-          />
-        ) : kind === 'error' ? (
-          <AlertCircle
-            className="h-4 w-4 shrink-0 text-status-error-text"
-            aria-hidden="true"
-          />
-        ) : (
-          <Info className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-        )}
+      {toast && (
+        <div
+          role="status"
+          className={`pointer-events-auto flex max-w-md items-center gap-2.5 rounded-[var(--radius-panel)] border bg-panel px-3.5 py-2.5 shadow-[var(--shadow-panel)] transition-[opacity,transform] ui-ease ${
+            kind === 'success'
+              ? 'border-status-success/40'
+              : kind === 'error'
+                ? 'border-status-error/50'
+                : 'border-border-subtle'
+          }`}
+        >
+          {kind === 'success' ? (
+            <CheckCircle2
+              className="h-4 w-4 shrink-0 text-status-success"
+              aria-hidden="true"
+            />
+          ) : kind === 'error' ? (
+            <AlertCircle
+              className="h-4 w-4 shrink-0 text-status-error-text"
+              aria-hidden="true"
+            />
+          ) : (
+            <Info className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+          )}
 
-        <span className="text-[0.875rem] font-medium text-ink">
-          {toast?.message ?? ''}
-        </span>
+          <span className="text-[0.875rem] font-medium text-ink">
+            {toast.message}
+          </span>
 
-        {isVisible && (
           <button
             type="button"
             onClick={() => clearToast(toast.id)}
@@ -124,8 +119,8 @@ function ToastBanner() {
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

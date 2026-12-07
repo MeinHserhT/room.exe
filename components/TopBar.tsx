@@ -258,7 +258,7 @@ export function TopBar() {
                             startRenamingVariant(variant.id, variant.label)
                           }
                           title={tr.topBar.renameVariant}
-                          className="h-7 whitespace-nowrap px-1.5 text-[0.8125rem] font-medium xl:px-2"
+                          className="h-7 whitespace-nowrap px-1.5 text-[0.8125rem] font-medium 2xl:px-2"
                         >
                           {variant.label}
                         </button>
@@ -436,7 +436,7 @@ export function TopBar() {
 
             <span
               aria-hidden="true"
-              className="mx-1 h-4 w-px shrink-0 bg-border-subtle"
+              className="mx-0.5 h-4 w-px shrink-0 bg-border-subtle 2xl:mx-1"
             />
 
             <button
@@ -485,7 +485,7 @@ export function TopBar() {
 
             <span
               aria-hidden="true"
-              className="mx-1 h-4 w-px shrink-0 bg-border-subtle"
+              className="mx-0.5 h-4 w-px shrink-0 bg-border-subtle 2xl:mx-1"
             />
 
             {/* Compact Unit toggle button (cm / in) */}
@@ -496,7 +496,7 @@ export function TopBar() {
               }
               aria-label={tr.topBar.unitLabel}
               title={tr.topBar.unitLabel}
-              className="ui-press inline-flex h-8 min-w-[34px] items-center justify-center rounded-[var(--radius-control)] border border-border-subtle bg-surface px-2 font-mono text-[0.8125rem] font-medium text-ink hover:bg-surface-hover"
+              className="ui-press inline-flex h-8 min-w-[30px] items-center justify-center rounded-[var(--radius-control)] border border-border-subtle bg-surface px-1.5 font-mono text-[0.8125rem] font-medium text-ink hover:bg-surface-hover 2xl:px-2"
             >
               {project.unit === 'metric'
                 ? tr.topBar.unitMetric
@@ -507,14 +507,14 @@ export function TopBar() {
             <div
               role="radiogroup"
               aria-label={tr.topBar.languageLabel}
-              className="ml-1 flex items-center rounded-[var(--radius-control)] border border-border-subtle bg-surface p-0.5"
+              className="ml-0.5 flex items-center rounded-[var(--radius-control)] border border-border-subtle bg-surface p-0.5 2xl:ml-1"
             >
               <button
                 type="button"
                 role="radio"
                 aria-checked={locale === 'vi'}
                 onClick={() => setLocale('vi')}
-                className={`h-7 rounded-[var(--radius-inner)] px-2 text-[0.8125rem] font-medium transition-[background-color,color] ui-ease ${
+                className={`h-7 rounded-[var(--radius-inner)] px-1.5 text-[0.8125rem] font-medium transition-[background-color,color] ui-ease 2xl:px-2 ${
                   locale === 'vi'
                     ? 'bg-panel text-ink shadow-[var(--shadow-sm)]'
                     : 'text-muted hover:text-ink'
@@ -527,7 +527,7 @@ export function TopBar() {
                 role="radio"
                 aria-checked={locale === 'en'}
                 onClick={() => setLocale('en')}
-                className={`h-7 rounded-[var(--radius-inner)] px-2 text-[0.8125rem] font-medium transition-[background-color,color] ui-ease ${
+                className={`h-7 rounded-[var(--radius-inner)] px-1.5 text-[0.8125rem] font-medium transition-[background-color,color] ui-ease 2xl:px-2 ${
                   locale === 'en'
                     ? 'bg-panel text-ink shadow-[var(--shadow-sm)]'
                     : 'text-muted hover:text-ink'
@@ -544,7 +544,7 @@ export function TopBar() {
             onClick={() => setActiveModal('export')}
             aria-label={tr.topBar.snapshot3d}
             title={tr.topBar.snapshot3d}
-            className="ui-press inline-flex h-11 w-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] bg-accent-solid text-[0.8125rem] font-semibold text-accent-fg hover:bg-accent-solid-hover lg:h-8 lg:w-auto lg:px-3"
+            className="ui-press inline-flex h-11 w-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] bg-accent-solid text-[0.8125rem] font-semibold text-accent-fg hover:bg-accent-solid-hover lg:h-8 lg:w-auto lg:px-2.5 2xl:px-3"
           >
             <Camera className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="hidden lg:inline">{tr.topBar.snapshot3d}</span>

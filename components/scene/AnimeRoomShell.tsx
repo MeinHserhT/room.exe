@@ -1044,10 +1044,10 @@ export function AnimeRoomShell({
         />
       </mesh>
 
-      {/* Thick 16 cm architectural miniature diorama plinth */}
+      {/* Thick 16 cm architectural miniature diorama plinth (top face strictly 6 mm below y = 0 floor) */}
       <mesh
         geometry={plinthGeometry}
-        position={[0, -PLINTH_HEIGHT_M + 0.005, 0]}
+        position={[0, -PLINTH_HEIGHT_M - 0.006, 0]}
         receiveShadow
         castShadow
       >
