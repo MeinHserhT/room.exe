@@ -11,6 +11,12 @@ export type ActiveModal = null | 'room-config' | 'budget' | 'templates' | 'expor
 export type MobileSheet = null | 'catalog' | 'inspector' | 'menu';
 export type ToastKind = 'info' | 'success' | 'error';
 export type CatalogTab = 'furniture' | 'room' | 'upload';
+export type SceneTool = 'arrange' | 'orbit';
+
+export interface CameraOrbitStep {
+  deltaDeg: number;
+  nonce: number;
+}
 
 export interface PanOffset {
   x: number;
@@ -41,6 +47,8 @@ export interface UiStoreState {
   toast: ToastMessage | null;
   cameraPreset: CameraPreset;
   cameraResetCount: number;
+  cameraOrbitStep: CameraOrbitStep | null;
+  sceneTool: SceneTool;
   leftDrawerOpen: boolean;
   catalogTab: CatalogTab;
   isDragging3D: boolean;
@@ -69,6 +77,9 @@ export interface UiStoreActions {
   clearToast: (id?: number) => void;
   setCameraPreset: (preset: CameraPreset) => void;
   requestCameraReset: () => void;
+  orbitCameraBy: (deltaDeg: number) => void;
+  setSceneTool: (tool: SceneTool) => void;
+  toggleSceneTool: () => void;
   setLeftDrawerOpen: (open: boolean) => void;
   toggleLeftDrawer: () => void;
   setCatalogTab: (tab: CatalogTab) => void;
@@ -198,6 +209,8 @@ export const useUiStore = create<UiStore>((set, get) => ({
   toast: null,
   cameraPreset: 'diorama',
   cameraResetCount: 0,
+  cameraOrbitStep: null,
+  sceneTool: 'arrange',
   leftDrawerOpen: true,
   catalogTab: 'furniture',
   isDragging3D: false,
@@ -340,6 +353,26 @@ export const useUiStore = create<UiStore>((set, get) => ({
 
   requestCameraReset: () => {
     set((state) => ({ cameraResetCount: state.cameraResetCount + 1 }));
+  },
+
+  orbitCameraBy: (deltaDeg) => {
+    if (!Number.isFinite(deltaDeg) || deltaDeg === 0) return;
+    set((state) => ({
+      cameraOrbitStep: {
+        deltaDeg,
+        nonce: (state.cameraOrbitStep?.nonce ?? 0) + 1,
+      },
+    }));
+  },
+
+  setSceneTool: (sceneTool) => {
+    set({ sceneTool });
+  },
+
+  toggleSceneTool: () => {
+    set((state) => ({
+      sceneTool: state.sceneTool === 'arrange' ? 'orbit' : 'arrange',
+    }));
   },
 
   setLeftDrawerOpen: (leftDrawerOpen) => {

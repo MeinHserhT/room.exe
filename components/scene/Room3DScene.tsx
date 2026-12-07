@@ -37,7 +37,7 @@ import {
   getActiveVariant,
   useLayoutStore,
 } from '@/store/useLayoutStore';
-import { useUiStore } from '@/store/useUiStore';
+import { useUiStore, type SceneTool } from '@/store/useUiStore';
 import { AnimeFurnitureMesh } from './AnimeFurnitureMesh';
 import { AnimeLighting } from './AnimeLighting';
 import { AnimeRoomShell, createRoomCoordSystem } from './AnimeRoomShell';
@@ -61,6 +61,18 @@ export interface Room3DSceneProps {
 
 const PRESET_DRAG_MIME = 'application/x-room-preset';
 const DRAG_LIFT_METERS = 0.02;
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+    return true;
+  }
+  if (target.isContentEditable) {
+    return true;
+  }
+  return Boolean(target.closest('[contenteditable="true"]'));
+}
 
 // ---------------------------------------------------------------------------
 // Graceful WebGL Error Boundary & Capability Probe
@@ -143,10 +155,13 @@ interface InteractiveFurnitureNodeProps {
   worldZ: number;
   rotationY: number;
   lightingMood: LightingMood;
+  sceneTool: SceneTool;
+  spaceHeldRef: React.RefObject<boolean>;
   isSelected: boolean;
   isDraggingThis: boolean;
   issueSeverity: 'error' | 'warning' | null;
   onPointerDown: (item: PlacedItem, e: ThreeEvent<PointerEvent>) => void;
+  onSelectOnly: (itemId: string) => void;
   onHoverChange: (hoveringDraggable: boolean) => void;
 }
 
@@ -157,14 +172,18 @@ function InteractiveFurnitureNode({
   worldZ,
   rotationY,
   lightingMood,
+  sceneTool,
+  spaceHeldRef,
   isSelected,
   isDraggingThis,
   issueSeverity,
   onPointerDown,
+  onSelectOnly,
   onHoverChange,
 }: InteractiveFurnitureNodeProps) {
   const liftGroupRef = useRef<THREE.Group | null>(null);
   const currentLiftRef = useRef(0);
+  const tapStartRef = useRef<{ x: number; y: number } | null>(null);
 
   useFrame((_, delta) => {
     const group = liftGroupRef.current;
@@ -189,14 +208,34 @@ function InteractiveFurnitureNode({
       rotation={[0, rotationY, 0]}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
+        if (sceneTool === 'orbit' || e.shiftKey || spaceHeldRef.current) return;
+        if (item.nonBlocking && !isSelected) {
+          tapStartRef.current = { x: e.clientX, y: e.clientY };
+          return;
+        }
         e.stopPropagation();
         onPointerDown(item, e);
       }}
+      onPointerUp={(e) => {
+        if (e.button !== 0 || !tapStartRef.current) return;
+        const start = tapStartRef.current;
+        tapStartRef.current = null;
+        if (sceneTool === 'orbit' || e.shiftKey || spaceHeldRef.current) return;
+        const dist = Math.hypot(e.clientX - start.x, e.clientY - start.y);
+        if (dist < 6) {
+          e.stopPropagation();
+          onSelectOnly(item.id);
+        }
+      }}
       onPointerOver={(e) => {
+        if (sceneTool === 'orbit' || spaceHeldRef.current) return;
+        if (item.nonBlocking && !isSelected) return;
         e.stopPropagation();
         onHoverChange(!item.locked);
       }}
       onPointerOut={(e) => {
+        if (sceneTool === 'orbit' || spaceHeldRef.current) return;
+        if (item.nonBlocking && !isSelected) return;
         e.stopPropagation();
         onHoverChange(false);
       }}
@@ -235,6 +274,8 @@ export function Room3DScene({
   const showClearance = useUiStore((s) => s.showClearance);
   const cameraPreset = useUiStore((s) => s.cameraPreset);
   const cameraResetCount = useUiStore((s) => s.cameraResetCount);
+  const cameraOrbitStep = useUiStore((s) => s.cameraOrbitStep);
+  const sceneTool = useUiStore((s) => s.sceneTool);
   const isDragging3D = useUiStore((s) => s.isDragging3D);
 
   const tr = getTranslations(locale);
@@ -242,6 +283,43 @@ export function Room3DScene({
     () => createRoomCoordSystem(activeVariant.boundary),
     [activeVariant.boundary]
   );
+
+  // Track held Spacebar for temporary camera orbit override over furniture/openings
+  const spaceHeldRef = useRef(false);
+  const [isSpacePanning, setIsSpacePanning] = useState(false);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== 'Space') return;
+      if (isEditableTarget(e.target)) return;
+      e.preventDefault();
+      if (!spaceHeldRef.current) {
+        spaceHeldRef.current = true;
+        setIsSpacePanning(true);
+      }
+    };
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (e.code !== 'Space') return;
+      if (spaceHeldRef.current) {
+        spaceHeldRef.current = false;
+        setIsSpacePanning(false);
+      }
+    };
+    const handleBlur = () => {
+      if (spaceHeldRef.current) {
+        spaceHeldRef.current = false;
+        setIsSpacePanning(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', handleBlur);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', handleBlur);
+    };
+  }, []);
 
   // Keep HUD daylight/night theme synchronized with the active room lighting mood
   useEffect(() => {
@@ -367,6 +445,14 @@ export function Room3DScene({
     },
     [activeVariant.boundary, coord]
   );
+
+  const handleItemSelectOnly = useCallback((itemId: string) => {
+    useUiStore.getState().selectItem(itemId);
+  }, []);
+
+  const handleOpeningSelect = useCallback((openingId: string) => {
+    useUiStore.getState().selectOpening(openingId);
+  }, []);
 
   const handleFloorClick = useCallback(() => {
     useUiStore.getState().clearSelection();
@@ -511,9 +597,11 @@ export function Room3DScene({
 
   const stageCursorClass = isDragging3D
     ? 'cursor-grabbing'
-    : hoverDraggable
+    : sceneTool === 'orbit' || isSpacePanning
       ? 'cursor-grab'
-      : 'cursor-default';
+      : hoverDraggable
+        ? 'cursor-grab'
+        : 'cursor-default';
 
   return (
     <div
@@ -576,6 +664,8 @@ export function Room3DScene({
               showGrid={showGrid}
               showIssues={showIssues}
               showClearance={showClearance}
+              sceneTool={sceneTool}
+              spaceHeldRef={spaceHeldRef}
               selectedItemId={selectedItemId}
               selectedOpeningId={selectedOpeningId}
               issues={issues}
@@ -583,6 +673,7 @@ export function Room3DScene({
               cameraPreset={cameraPreset}
               onFloorClick={handleFloorClick}
               onOpeningPointerDown={handleOpeningPointerDown}
+              onOpeningSelect={handleOpeningSelect}
             />
 
             <group name="anime-furniture-layer">
@@ -604,10 +695,13 @@ export function Room3DScene({
                     worldZ={wz}
                     rotationY={rotY}
                     lightingMood={roomStyle.lightingMood}
+                    sceneTool={sceneTool}
+                    spaceHeldRef={spaceHeldRef}
                     isSelected={selectedItemId === item.id}
                     isDraggingThis={isDraggingThis}
                     issueSeverity={itemIssueSeverityMap.get(item.id) ?? null}
                     onPointerDown={handleItemPointerDown}
+                    onSelectOnly={handleItemSelectOnly}
                     onHoverChange={setHoverDraggable}
                   />
                 );
@@ -628,6 +722,7 @@ export function Room3DScene({
               boundary={activeVariant.boundary}
               cameraPreset={cameraPreset}
               cameraResetCount={cameraResetCount}
+              cameraOrbitStep={cameraOrbitStep}
               isDragging3D={isDragging3D}
               focusTarget={focusTarget}
             />

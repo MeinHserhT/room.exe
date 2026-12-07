@@ -276,6 +276,12 @@ export interface Translations {
     loadingHint: string;
     dragHint: string;
     dragHintMobile: string;
+    tools: {
+      arrange: string;
+      orbit: string;
+    };
+    orbitLeft90: string;
+    orbitRight90: string;
     lightingMoodLabel: string;
     lightingMoods: Record<LightingMood, string>;
     cameraLabel: string;
@@ -669,8 +675,14 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     scene3d: {
       loadingTitle: 'Đang dựng căn phòng 3D...',
       loadingHint: 'Chuẩn bị ánh sáng, nội thất và tỷ lệ thực tế',
-      dragHint: 'Kéo đồ trực tiếp trên sàn · Kéo nền để xoay phòng 360°',
+      dragHint: 'Kéo nền hoặc giữ Space để xoay 360° · Chuột phải di chuyển · Q/E xoay góc 90°',
       dragHintMobile: 'Chạm đồ để chọn & kéo · Kéo nền để xoay 360°',
+      tools: {
+        arrange: 'Kéo đồ',
+        orbit: 'Xoay góc',
+      },
+      orbitLeft90: 'Xoay góc phòng sang trái 90°',
+      orbitRight90: 'Xoay góc phòng sang phải 90°',
       lightingMoodLabel: 'Ánh sáng',
       lightingMoods: {
         morning: 'Sáng',
@@ -1071,8 +1083,14 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     scene3d: {
       loadingTitle: 'Building 3D room...',
       loadingHint: 'Preparing lighting, furniture, and room scale',
-      dragHint: 'Drag furniture on the floor · Drag background to orbit 360°',
+      dragHint: 'Drag floor or hold Space to orbit 360° · Right-drag to pan · Q/E orbit 90°',
       dragHintMobile: 'Tap items to select & drag · Drag background to orbit 360°',
+      tools: {
+        arrange: 'Move',
+        orbit: 'Orbit',
+      },
+      orbitLeft90: 'Orbit room left 90°',
+      orbitRight90: 'Orbit room right 90°',
       lightingMoodLabel: 'Lighting',
       lightingMoods: {
         morning: 'Morning',

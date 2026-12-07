@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef } from 'react';
+import { type RefObject, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { Edges, Line } from '@react-three/drei';
@@ -27,6 +27,7 @@ import type {
   WallOpening,
   WallSide,
 } from '@/lib/geometry/types';
+import type { SceneTool } from '@/store/useUiStore';
 import {
   getAnimeInkColor,
   getFloorTexture,
@@ -411,9 +412,12 @@ interface OpeningVisualProps {
   lightingMood: LightingMood;
   inkColor: string;
   grad3: THREE.DataTexture;
+  sceneTool: SceneTool;
+  spaceHeldRef: RefObject<boolean>;
   isSelected: boolean;
   isBlocked: boolean;
   onPointerDown: (opening: WallOpening, e: ThreeEvent<PointerEvent>) => void;
+  onSelect: (openingId: string) => void;
 }
 
 function resolveOpeningLocalSpan(
@@ -447,10 +451,14 @@ function OpeningCurbHandle({
   lightingMood,
   inkColor,
   grad3,
+  sceneTool,
+  spaceHeldRef,
   isSelected,
   isBlocked,
   onPointerDown,
+  onSelect,
 }: OpeningVisualProps) {
+  const tapStartRef = useRef<{ x: number; y: number } | null>(null);
   const { centerX, widthM } = resolveOpeningLocalSpan(plan, geom);
   const isNight = lightingMood === 'night';
   const accentColor = isBlocked
@@ -465,13 +473,34 @@ function OpeningCurbHandle({
 
   const handleDown = (e: ThreeEvent<PointerEvent>) => {
     if (e.button !== 0) return;
+    if (sceneTool === 'orbit' || e.shiftKey || spaceHeldRef.current) return;
+    if (!isSelected) {
+      tapStartRef.current = { x: e.clientX, y: e.clientY };
+      return;
+    }
     e.stopPropagation();
     onPointerDown(geom.opening, e);
   };
 
+  const handleUp = (e: ThreeEvent<PointerEvent>) => {
+    if (e.button !== 0 || !tapStartRef.current) return;
+    const start = tapStartRef.current;
+    tapStartRef.current = null;
+    if (sceneTool === 'orbit' || e.shiftKey || spaceHeldRef.current) return;
+    const dist = Math.hypot(e.clientX - start.x, e.clientY - start.y);
+    if (dist < 6) {
+      e.stopPropagation();
+      onSelect(geom.opening.id);
+    }
+  };
+
   if (geom.opening.kind === 'door') {
     return (
-      <group position={[centerX, 0, -plan.thicknessM / 2]} onPointerDown={handleDown}>
+      <group
+        position={[centerX, 0, -plan.thicknessM / 2]}
+        onPointerDown={handleDown}
+        onPointerUp={handleUp}
+      >
         {/* Always-visible timber door threshold strip */}
         <mesh position={[0, 0.012, 0]} receiveShadow>
           <boxGeometry args={[widthM, 0.024, plan.thicknessM + 0.016]} />
@@ -484,7 +513,11 @@ function OpeningCurbHandle({
 
   if (geom.opening.kind === 'window') {
     return (
-      <group position={[centerX, 0, -plan.thicknessM / 2]} onPointerDown={handleDown}>
+      <group
+        position={[centerX, 0, -plan.thicknessM / 2]}
+        onPointerDown={handleDown}
+        onPointerUp={handleUp}
+      >
         {/* Subtle cutaway sill indicator strip on top of the 14cm curb */}
         <mesh position={[0, CUTAWAY_HEIGHT_M + 0.008, 0]}>
           <boxGeometry args={[widthM, 0.016, plan.thicknessM + 0.014]} />
@@ -500,7 +533,11 @@ function OpeningCurbHandle({
 
   // Outlet base click indicator on curb
   return (
-    <group position={[centerX, 0, 0.014]} onPointerDown={handleDown}>
+    <group
+      position={[centerX, 0, 0.014]}
+      onPointerDown={handleDown}
+      onPointerUp={handleUp}
+    >
       <mesh position={[0, 0.06, 0]}>
         <boxGeometry args={[0.14, 0.07, 0.02]} />
         <meshToonMaterial
@@ -519,10 +556,14 @@ function OpeningUpperDetail({
   lightingMood,
   inkColor,
   grad3,
+  sceneTool,
+  spaceHeldRef,
   isSelected,
   isBlocked,
   onPointerDown,
+  onSelect,
 }: OpeningVisualProps) {
+  const tapStartRef = useRef<{ x: number; y: number } | null>(null);
   const { centerX, widthM } = resolveOpeningLocalSpan(plan, geom);
   const isNight = lightingMood === 'night';
   const outlineColor = isBlocked
@@ -542,8 +583,25 @@ function OpeningUpperDetail({
 
   const handleDown = (e: ThreeEvent<PointerEvent>) => {
     if (e.button !== 0) return;
+    if (sceneTool === 'orbit' || e.shiftKey || spaceHeldRef.current) return;
+    if (!isSelected) {
+      tapStartRef.current = { x: e.clientX, y: e.clientY };
+      return;
+    }
     e.stopPropagation();
     onPointerDown(geom.opening, e);
+  };
+
+  const handleUp = (e: ThreeEvent<PointerEvent>) => {
+    if (e.button !== 0 || !tapStartRef.current) return;
+    const start = tapStartRef.current;
+    tapStartRef.current = null;
+    if (sceneTool === 'orbit' || e.shiftKey || spaceHeldRef.current) return;
+    const dist = Math.hypot(e.clientX - start.x, e.clientY - start.y);
+    if (dist < 6) {
+      e.stopPropagation();
+      onSelect(geom.opening.id);
+    }
   };
 
   // Coordinates inside upper wall group are relative to y = CUTAWAY_HEIGHT_M!
@@ -577,6 +635,7 @@ function OpeningUpperDetail({
       <group
         position={[centerX, 0, -plan.thicknessM / 2]}
         onPointerDown={handleDown}
+        onPointerUp={handleUp}
       >
         {/* Left & right jambs + top header */}
         <mesh position={[-widthM / 2 + frameT / 2, doorH / 2, 0]} castShadow receiveShadow>
@@ -648,6 +707,7 @@ function OpeningUpperDetail({
       <group
         position={[centerX, winCenterY, -plan.thicknessM / 2]}
         onPointerDown={handleDown}
+        onPointerUp={handleUp}
       >
         {/* Outer window frame */}
         <mesh position={[-widthM / 2 + frameT / 2, 0, 0]} castShadow receiveShadow>
@@ -743,6 +803,7 @@ function OpeningUpperDetail({
     <group
       position={[centerX, relY(OUTLET_HEIGHT_M), 0.012]}
       onPointerDown={handleDown}
+      onPointerUp={handleUp}
     >
       <mesh castShadow receiveShadow>
         <boxGeometry args={[0.12, 0.08, 0.016]} />
@@ -771,6 +832,8 @@ export interface AnimeRoomShellProps {
   showGrid: boolean;
   showIssues: boolean;
   showClearance: boolean;
+  sceneTool: SceneTool;
+  spaceHeldRef: RefObject<boolean>;
   selectedItemId: string | null;
   selectedOpeningId: string | null;
   issues: SpatialIssue[];
@@ -778,6 +841,7 @@ export interface AnimeRoomShellProps {
   cameraPreset: CameraPreset;
   onFloorClick: () => void;
   onOpeningPointerDown: (opening: WallOpening, e: ThreeEvent<PointerEvent>) => void;
+  onOpeningSelect: (openingId: string) => void;
 }
 
 export function AnimeRoomShell({
@@ -788,6 +852,8 @@ export function AnimeRoomShell({
   showGrid,
   showIssues,
   showClearance,
+  sceneTool,
+  spaceHeldRef,
   selectedItemId,
   selectedOpeningId,
   issues,
@@ -795,6 +861,7 @@ export function AnimeRoomShell({
   cameraPreset,
   onFloorClick,
   onOpeningPointerDown,
+  onOpeningSelect,
 }: AnimeRoomShellProps) {
   const coord = useMemo(() => createRoomCoordSystem(boundary), [boundary]);
   const isNight = roomStyle.lightingMood === 'night';
@@ -1154,9 +1221,12 @@ export function AnimeRoomShell({
               lightingMood={roomStyle.lightingMood}
               inkColor={inkColor}
               grad3={grad3}
+              sceneTool={sceneTool}
+              spaceHeldRef={spaceHeldRef}
               isSelected={selectedOpeningId === geom.opening.id}
               isBlocked={blockedOpeningIds.has(geom.opening.id)}
               onPointerDown={onOpeningPointerDown}
+              onSelect={onOpeningSelect}
             />
           ))}
 
@@ -1199,9 +1269,12 @@ export function AnimeRoomShell({
                 lightingMood={roomStyle.lightingMood}
                 inkColor={inkColor}
                 grad3={grad3}
+                sceneTool={sceneTool}
+                spaceHeldRef={spaceHeldRef}
                 isSelected={selectedOpeningId === geom.opening.id}
                 isBlocked={blockedOpeningIds.has(geom.opening.id)}
                 onPointerDown={onOpeningPointerDown}
+                onSelect={onOpeningSelect}
               />
             ))}
           </group>
