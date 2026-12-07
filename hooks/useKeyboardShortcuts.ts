@@ -25,7 +25,8 @@ function isEditableElement(target: EventTarget | null): boolean {
  * - Delete / Backspace: Remove selected item or wall opening
  * - Ctrl/Cmd+D: Duplicate selected item
  * - Arrow keys: Nudge selected item by 1 cm (10 cm with Shift)
- * - 0: Fit floor plan to screen
+ * - 1 / 2 / 3: Switch camera preset (diorama / eye-level / top-down)
+ * - 0: Reset 3D camera view
  * - Escape: Close active modal / mobile sheet, otherwise clear selection
  */
 export function useKeyboardShortcuts(): void {
@@ -91,7 +92,10 @@ export function useKeyboardShortcuts(): void {
         const newId = layout.duplicateItem(ui.selectedItemId);
         if (newId) {
           ui.selectItem(newId);
-          ui.showToast(getTranslations(ui.locale).toasts.itemDuplicated, 'info');
+          ui.showToast(
+            getTranslations(ui.locale).toasts.itemDuplicated,
+            'info',
+          );
         }
         return;
       }
@@ -101,11 +105,28 @@ export function useKeyboardShortcuts(): void {
         return;
       }
 
-      // Fit to screen: 0
-      if (e.key === '0' && !e.shiftKey) {
-        e.preventDefault();
-        ui.requestFitToScreen();
-        return;
+      // Camera presets: 1 (diorama), 2 (eye-level), 3 (top-down), 0 (reset camera)
+      if (!e.shiftKey) {
+        if (e.key === '1') {
+          e.preventDefault();
+          ui.setCameraPreset('diorama');
+          return;
+        }
+        if (e.key === '2') {
+          e.preventDefault();
+          ui.setCameraPreset('eye-level');
+          return;
+        }
+        if (e.key === '3') {
+          e.preventDefault();
+          ui.setCameraPreset('top-down');
+          return;
+        }
+        if (e.key === '0') {
+          e.preventDefault();
+          ui.requestCameraReset();
+          return;
+        }
       }
 
       // Rotate selected item +90 deg: R

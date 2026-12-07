@@ -194,7 +194,7 @@ export function BudgetSummaryModal() {
           setActiveModal(null);
         }
       }}
-      className={`fixed inset-0 z-40 flex items-center justify-center bg-[#0F172A]/45 p-4 transition-opacity ui-ease ${
+      className={`fixed inset-0 z-40 flex items-center justify-center bg-[#121626]/55 p-4 transition-opacity ui-ease ${
         isOpen
           ? 'pointer-events-auto opacity-100'
           : 'pointer-events-none opacity-0'
@@ -318,15 +318,15 @@ export function BudgetSummaryModal() {
                     <td className="whitespace-nowrap py-2.5 pr-3 font-mono text-[0.8125rem] tabular-nums text-muted">
                       {formatDimensions(row.width, row.depth, project.unit)}
                     </td>
-                    <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums text-ink">
+                    <td className="whitespace-nowrap py-2.5 pr-3 text-right font-mono tabular-nums text-ink">
                       {row.qty}
                     </td>
-                    <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums text-muted">
+                    <td className="whitespace-nowrap py-2.5 pr-3 text-right font-mono tabular-nums text-muted">
                       {row.unitPrice !== undefined
                         ? formatPrice(row.unitPrice, currency, locale)
                         : tr.budget.unpriced}
                     </td>
-                    <td className="whitespace-nowrap py-2.5 pr-3 text-right font-medium tabular-nums text-ink">
+                    <td className="whitespace-nowrap py-2.5 pr-3 text-right font-mono font-medium tabular-nums text-ink">
                       {row.subtotal !== undefined
                         ? formatPrice(row.subtotal, currency, locale)
                         : tr.budget.unpriced}
@@ -358,12 +358,12 @@ export function BudgetSummaryModal() {
           <div>
             <p className="text-[0.8125rem] text-muted">
               {tr.budget.totalLabel} ({tr.budget.pricedSummary}:{' '}
-              <span className="tabular-nums">
+              <span className="font-mono tabular-nums">
                 {pricedItemCount}/{totalItemCount}
               </span>
               )
             </p>
-            <p className="text-[1rem] font-semibold tabular-nums text-ink">
+            <p className="font-mono text-[1rem] font-semibold tabular-nums text-ink">
               {formatPrice(totalCost, currency, locale)}
             </p>
           </div>

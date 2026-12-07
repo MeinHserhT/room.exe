@@ -66,7 +66,7 @@ export function RoomConfigModal() {
   const activeModal = useUiStore((s) => s.activeModal);
   const locale = useUiStore((s) => s.locale);
   const setActiveModal = useUiStore((s) => s.setActiveModal);
-  const requestFitToScreen = useUiStore((s) => s.requestFitToScreen);
+  const requestCameraReset = useUiStore((s) => s.requestCameraReset);
 
   const isOpen = activeModal === 'room-config';
   const tr = getTranslations(locale);
@@ -227,7 +227,7 @@ export function RoomConfigModal() {
     e.preventDefault();
     if (validationError) return;
     updateBoundary(previewBoundary);
-    requestFitToScreen();
+    requestCameraReset();
     setActiveModal(null);
   };
 
@@ -242,7 +242,7 @@ export function RoomConfigModal() {
           setActiveModal(null);
         }
       }}
-      className={`fixed inset-0 z-40 flex items-center justify-center bg-[#0F172A]/45 p-4 transition-opacity ui-ease ${
+      className={`fixed inset-0 z-40 flex items-center justify-center bg-[#121626]/55 p-4 transition-opacity ui-ease ${
         isOpen
           ? 'pointer-events-auto opacity-100'
           : 'pointer-events-none opacity-0'

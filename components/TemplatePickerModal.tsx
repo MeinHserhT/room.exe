@@ -1,7 +1,12 @@
 'use client';
 
 import { useEffect, useMemo } from 'react';
-import { X } from 'lucide-react';
+import { Moon, Sun, Sunset, X } from 'lucide-react';
+import {
+  DEFAULT_ROOM_STYLE,
+  FLOOR_FINISHES,
+  WALL_FINISHES,
+} from '@/lib/catalog';
 import {
   getBoundaryAreaCm2,
   getBoundaryPolygon,
@@ -28,16 +33,18 @@ function TemplateMiniPlan({ variant }: { variant: LayoutVariant }) {
     boundary.height + pad * 2
   }`;
 
+  const floorHex =
+    FLOOR_FINISHES.find(
+      (f) => f.id === (variant.roomStyle?.floorFinish ?? DEFAULT_ROOM_STYLE.floorFinish),
+    )?.previewHex ?? 'var(--canvas-floor)';
+
   return (
-    <svg
-      viewBox={viewBox}
-      className="h-36 w-full"
-      aria-hidden="true"
-    >
-      {/* Floor outline */}
+    <svg viewBox={viewBox} className="h-36 w-full" aria-hidden="true">
+      {/* Floor outline tinted with template floor finish */}
       <polygon
         points={polyPoints}
-        fill="var(--canvas-floor)"
+        fill={floorHex}
+        fillOpacity={0.38}
         stroke="var(--canvas-wall)"
         strokeWidth={maxDim * 0.018}
         strokeLinejoin="miter"
@@ -56,7 +63,7 @@ function TemplateMiniPlan({ variant }: { variant: LayoutVariant }) {
             height={item.depth}
             rx={3}
             fill={item.color}
-            fillOpacity={item.nonBlocking ? 0.45 : 0.92}
+            fillOpacity={item.nonBlocking ? 0.5 : 0.94}
             stroke="var(--item-stroke)"
             strokeWidth={maxDim * 0.006}
             transform={
@@ -112,7 +119,7 @@ export function TemplatePickerModal() {
   const locale = useUiStore((s) => s.locale);
   const setActiveModal = useUiStore((s) => s.setActiveModal);
   const clearSelection = useUiStore((s) => s.clearSelection);
-  const requestFitToScreen = useUiStore((s) => s.requestFitToScreen);
+  const requestCameraReset = useUiStore((s) => s.requestCameraReset);
   const showToast = useUiStore((s) => s.showToast);
 
   const isOpen = activeModal === 'templates';
@@ -135,10 +142,21 @@ export function TemplatePickerModal() {
       ROOM_TEMPLATES.map((template) => {
         const sampleProject = template.createProject(locale);
         const firstVariant = sampleProject.variants[0];
+        const style = firstVariant?.roomStyle ?? DEFAULT_ROOM_STYLE;
+        const floorFinish = FLOOR_FINISHES.find(
+          (f) => f.id === style.floorFinish,
+        );
+        const wallFinish = WALL_FINISHES.find((w) => w.id === style.wallFinish);
+
         return {
           template,
           variant: firstVariant,
           areaCm2: getBoundaryAreaCm2(template.boundary),
+          lightingMood: style.lightingMood,
+          floorHex: floorFinish?.previewHex ?? '#D8B384',
+          wallHex: wallFinish?.previewHex ?? '#F7F1E5',
+          floorLabel: floorFinish?.name[locale] ?? '',
+          wallLabel: wallFinish?.name[locale] ?? '',
         };
       }),
     [locale],
@@ -148,7 +166,7 @@ export function TemplatePickerModal() {
     const nextProject = createProjectFromTemplate(templateId, locale);
     loadProject(nextProject, { resetHistory: true, markHydrated: true });
     clearSelection();
-    requestFitToScreen();
+    requestCameraReset();
     setActiveModal(null);
     showToast(tr.toasts.templateLoaded, 'success');
   };
@@ -162,7 +180,7 @@ export function TemplatePickerModal() {
           setActiveModal(null);
         }
       }}
-      className={`fixed inset-0 z-40 flex items-center justify-center bg-[#0F172A]/45 p-4 transition-opacity ui-ease ${
+      className={`fixed inset-0 z-40 flex items-center justify-center bg-[#121626]/55 p-4 transition-opacity ui-ease ${
         isOpen
           ? 'pointer-events-auto opacity-100'
           : 'pointer-events-none opacity-0'
@@ -195,7 +213,7 @@ export function TemplatePickerModal() {
             type="button"
             onClick={() => setActiveModal(null)}
             aria-label={tr.common.close}
-            className="ui-press flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-muted hover:bg-surface hover:text-ink"
+            className="ui-press flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-muted hover:bg-surface hover:text-ink lg:h-8 lg:w-8"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -204,45 +222,91 @@ export function TemplatePickerModal() {
         {/* Template Grid */}
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            {previewItems.map(({ template, variant, areaCm2 }) => (
-              <div
-                key={template.id}
-                className="flex flex-col overflow-hidden rounded-[var(--radius-panel)] border border-border-subtle bg-panel transition-[border-color] ui-ease hover:border-border-strong"
-              >
-                <div className="flex items-center justify-center border-b border-border-subtle bg-canvas p-3">
-                  {variant && <TemplateMiniPlan variant={variant} />}
-                </div>
+            {previewItems.map(
+              ({
+                template,
+                variant,
+                areaCm2,
+                lightingMood,
+                floorHex,
+                wallHex,
+                floorLabel,
+                wallLabel,
+              }) => {
+                const MoodIcon =
+                  lightingMood === 'morning'
+                    ? Sun
+                    : lightingMood === 'afternoon'
+                      ? Sunset
+                      : Moon;
 
-                <div className="flex flex-1 flex-col p-4">
-                  <h3 className="text-[1rem] font-semibold tracking-[-0.015em] text-ink">
-                    {template.name[locale]}
-                  </h3>
-
-                  <p className="mt-1 font-mono text-[0.8125rem] tabular-nums text-muted">
-                    {formatWallLength(template.boundary.width, unit)} ×{' '}
-                    {formatWallLength(template.boundary.height, unit)} ·{' '}
-                    {formatArea(areaCm2, unit)}
-                  </p>
-
-                  <p className="mt-2 flex-1 text-[0.8125rem] leading-relaxed text-muted">
-                    {template.description[locale]}
-                  </p>
-
-                  <p className="mt-3 text-[0.8125rem] tabular-nums text-muted">
-                    {template.variantCount} {tr.common.variants} ·{' '}
-                    {template.itemCount} {tr.common.items}
-                  </p>
-
-                  <button
-                    type="button"
-                    onClick={() => handleSelectTemplate(template.id)}
-                    className="ui-press mt-3 h-9 w-full rounded-[var(--radius-control)] border border-border-strong bg-surface text-[0.875rem] font-medium text-ink hover:border-accent hover:bg-accent-soft hover:text-accent"
+                return (
+                  <div
+                    key={template.id}
+                    className="flex flex-col overflow-hidden rounded-[var(--radius-panel)] border border-border-subtle bg-panel transition-[border-color] ui-ease hover:border-border-strong"
                   >
-                    {tr.templates.useTemplate}
-                  </button>
-                </div>
-              </div>
-            ))}
+                    <div className="flex items-center justify-center border-b border-border-subtle bg-canvas p-3">
+                      {variant && <TemplateMiniPlan variant={variant} />}
+                    </div>
+
+                    <div className="flex flex-1 flex-col p-4">
+                      <h3 className="text-[1rem] font-semibold tracking-[-0.015em] text-ink">
+                        {template.name[locale]}
+                      </h3>
+
+                      <p className="mt-1 font-mono text-[0.8125rem] tabular-nums text-muted">
+                        {formatWallLength(template.boundary.width, unit)} ×{' '}
+                        {formatWallLength(template.boundary.height, unit)} ·{' '}
+                        {formatArea(areaCm2, unit)}
+                      </p>
+
+                      {/* Default Lighting Mood & Cozy Finish Palette */}
+                      <div className="mt-2 flex items-center justify-between gap-2 text-[0.8125rem] text-muted">
+                        <span className="inline-flex items-center gap-1.5 font-medium text-ink">
+                          <MoodIcon
+                            className="h-3.5 w-3.5 shrink-0 text-accent"
+                            aria-hidden="true"
+                          />
+                          <span>{tr.scene3d.lightingMoods[lightingMood]}</span>
+                        </span>
+                        <span
+                          className="inline-flex items-center gap-1"
+                          title={`${floorLabel} / ${wallLabel}`}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="h-3.5 w-3.5 rounded-[4px] border border-border-strong"
+                            style={{ backgroundColor: floorHex }}
+                          />
+                          <span
+                            aria-hidden="true"
+                            className="h-3.5 w-3.5 rounded-[4px] border border-border-strong"
+                            style={{ backgroundColor: wallHex }}
+                          />
+                        </span>
+                      </div>
+
+                      <p className="mt-2 flex-1 text-[0.8125rem] leading-relaxed text-muted">
+                        {template.description[locale]}
+                      </p>
+
+                      <p className="mt-3 text-[0.8125rem] tabular-nums text-muted">
+                        {template.variantCount} {tr.common.variants} ·{' '}
+                        {template.itemCount} {tr.common.items}
+                      </p>
+
+                      <button
+                        type="button"
+                        onClick={() => handleSelectTemplate(template.id)}
+                        className="ui-press mt-3 min-h-[44px] w-full rounded-[var(--radius-control)] border border-border-strong bg-surface text-[0.875rem] font-medium text-ink hover:border-accent hover:bg-accent-soft hover:text-accent lg:min-h-0 lg:h-9"
+                      >
+                        {tr.templates.useTemplate}
+                      </button>
+                    </div>
+                  </div>
+                );
+              },
+            )}
           </div>
         </div>
 
