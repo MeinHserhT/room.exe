@@ -1,15 +1,28 @@
 import type {
   CatalogPreset,
+  FloorFinishId,
   ItemClearance,
   Locale,
   PlacedItem,
+  RoomStyle,
+  WallFinishId,
   WorkspaceMode,
 } from '../geometry/types';
 import { DESK_PRESETS } from './desk-presets';
-import { ROOM_PRESETS } from './room-presets';
+import {
+  ROOM_PRESETS,
+  getDefaultHeightForSvgKind,
+  getStyleVariantsForSvgKind,
+} from './room-presets';
 
 export { DESK_PRESETS } from './desk-presets';
-export { ROOM_PRESETS } from './room-presets';
+export {
+  DEFAULT_HEIGHT_BY_SVG_KIND,
+  ROOM_PRESETS,
+  STYLE_VARIANTS_BY_SVG_KIND,
+  getDefaultHeightForSvgKind,
+  getStyleVariantsForSvgKind,
+} from './room-presets';
 
 export const ALL_PRESETS: CatalogPreset[] = [...ROOM_PRESETS, ...DESK_PRESETS];
 
@@ -33,21 +46,102 @@ export interface ColorSwatch {
 }
 
 /**
- * Calm architectural drafting swatches for furniture items.
- * Deliberately excludes crimson and amber so spatial error/warning outlines remain unmistakable.
+ * Eight Cozy Slice-of-Life Anime studio furniture swatches.
+ * Warm, balanced tones designed for cel-shading legibility without clashing with
+ * crimson spatial error or ochre amber clearance warning indicators.
  */
 export const FURNITURE_COLOR_SWATCHES: ColorSwatch[] = [
-  { hex: '#D8E3F0', label: { vi: 'Xanh bản vẽ', en: 'Blueprint mist' } },
-  { hex: '#DDD6CC', label: { vi: 'Gỗ sồi nhạt', en: 'Pale oak' } },
-  { hex: '#E2DDD4', label: { vi: 'Đá vôi sáng', en: 'Limestone' } },
-  { hex: '#CBD5E1', label: { vi: 'Xám thép', en: 'Steel slate' } },
-  { hex: '#D2DFDB', label: { vi: 'Xanh xô thơm', en: 'Muted sage' } },
-  { hex: '#C9DFCF', label: { vi: 'Xanh lá nhạt', en: 'Botanical tint' } },
-  { hex: '#DCE3EC', label: { vi: 'Nhôm sáng', en: 'Brushed aluminum' } },
-  { hex: '#E6EBF1', label: { vi: 'Băng đá', en: 'Drafting paper' } },
+  { hex: '#D9A875', label: { vi: 'Gỗ sồi mật ong', en: 'Warm honey oak' } },
+  { hex: '#F2E9DC', label: { vi: 'Kem sữa', en: 'Milk cream' } },
+  { hex: '#D2856D', label: { vi: 'Đất nung dịu', en: 'Dusty terracotta' } },
+  { hex: '#8EA88E', label: { vi: 'Xanh lá xô thơm', en: 'Sage leaf' } },
+  { hex: '#6D82A8', label: { vi: 'Xanh chàm denim', en: 'Denim indigo' } },
+  { hex: '#7C5C48', label: { vi: 'Gỗ óc chó ca cao', en: 'Walnut cocoa' } },
+  { hex: '#E6B8B8', label: { vi: 'Hồng hoa anh đào', en: 'Sakura blush' } },
+  { hex: '#4A4E61', label: { vi: 'Mực than chì', en: 'Charcoal ink' } },
 ];
 
-export const DEFAULT_CUSTOM_COLOR = '#D8E3F0';
+export const DEFAULT_CUSTOM_COLOR = '#D9A875';
+
+export interface FloorFinishOption {
+  id: FloorFinishId;
+  name: Record<Locale, string>;
+  previewHex: string;
+  accentHex: string;
+}
+
+export const FLOOR_FINISHES: FloorFinishOption[] = [
+  {
+    id: 'warm-oak',
+    name: { vi: 'Gỗ sồi ấm', en: 'Warm oak' },
+    previewHex: '#D8B384',
+    accentHex: '#B68A57',
+  },
+  {
+    id: 'herringbone-birch',
+    name: { vi: 'Gỗ bạch dương xương cá', en: 'Herringbone birch' },
+    previewHex: '#E5CFAF',
+    accentHex: '#C9AE87',
+  },
+  {
+    id: 'tatami-mat',
+    name: { vi: 'Chiếu Tatami Nhật', en: 'Tatami mat' },
+    previewHex: '#C7CE9E',
+    accentHex: '#6F7B58',
+  },
+  {
+    id: 'cream-tile',
+    name: { vi: 'Gạch men kem', en: 'Cream tile' },
+    previewHex: '#EFE8DC',
+    accentHex: '#D2C8B8',
+  },
+  {
+    id: 'walnut-plank',
+    name: { vi: 'Gỗ óc chó trầm', en: 'Walnut plank' },
+    previewHex: '#8E674D',
+    accentHex: '#6A4935',
+  },
+];
+
+export interface WallFinishOption {
+  id: WallFinishId;
+  name: Record<Locale, string>;
+  previewHex: string;
+}
+
+export const WALL_FINISHES: WallFinishOption[] = [
+  {
+    id: 'washi-cream',
+    name: { vi: 'Kem giấy Washi', en: 'Washi cream' },
+    previewHex: '#F7F1E5',
+  },
+  {
+    id: 'sunlit-peach',
+    name: { vi: 'Đào nắng chiều', en: 'Sunlit peach' },
+    previewHex: '#F5DFD0',
+  },
+  {
+    id: 'sage-mist',
+    name: { vi: 'Xanh sương xô thơm', en: 'Sage mist' },
+    previewHex: '#DFEAE0',
+  },
+  {
+    id: 'sky-plaster',
+    name: { vi: 'Xanh trời dịu', en: 'Sky plaster' },
+    previewHex: '#DCE8F2',
+  },
+  {
+    id: 'soft-slate',
+    name: { vi: 'Xám xanh nhẹ', en: 'Soft slate' },
+    previewHex: '#D8DDE6',
+  },
+];
+
+export const DEFAULT_ROOM_STYLE: RoomStyle = {
+  floorFinish: 'warm-oak',
+  wallFinish: 'washi-cream',
+  lightingMood: 'afternoon',
+};
 
 const PRESET_MAP = new Map<string, CatalogPreset>(
   ALL_PRESETS.map((preset) => [preset.id, preset]),
@@ -65,6 +159,14 @@ function normalizeForSearch(text: string): string {
 
 export function getPresetsByMode(mode: WorkspaceMode): CatalogPreset[] {
   return mode === 'room' ? ROOM_PRESETS : DESK_PRESETS;
+}
+
+export function getPresetsByCategory(
+  category: string,
+  mode?: WorkspaceMode,
+): CatalogPreset[] {
+  const presets = mode ? getPresetsByMode(mode) : ALL_PRESETS;
+  return presets.filter((preset) => preset.category === category);
 }
 
 export function getCategoriesByMode(mode: WorkspaceMode): CatalogCategory[] {
@@ -108,8 +210,10 @@ export interface CreateItemFromPresetOptions {
   rotation?: number;
   width?: number;
   depth?: number;
+  height?: number;
   label?: string;
   color?: string;
+  styleVariant?: string;
   price?: number;
   link?: string;
   note?: string;
@@ -126,6 +230,16 @@ export function createPlacedItemFromPreset(
       ? undefined
       : (options.clearance ?? (preset.clearance ? { ...preset.clearance } : undefined));
 
+  const styleVariant =
+    options.styleVariant ??
+    preset.styleVariants?.[0]?.id ??
+    getStyleVariantsForSvgKind(preset.svgKind)[0]?.id;
+
+  const height =
+    options.height ??
+    preset.defaultHeight ??
+    getDefaultHeightForSvgKind(preset.svgKind);
+
   return {
     id: options.id,
     presetId: preset.id,
@@ -135,9 +249,11 @@ export function createPlacedItemFromPreset(
     y: options.y,
     width: options.width ?? preset.defaultWidth,
     depth: options.depth ?? preset.defaultDepth,
+    height,
     rotation: options.rotation ?? 0,
     ...(clearance ? { clearance } : {}),
     color: options.color ?? preset.defaultColor,
+    ...(styleVariant ? { styleVariant } : {}),
     ...(options.price !== undefined ? { price: options.price } : {}),
     ...(options.link !== undefined ? { link: options.link } : {}),
     ...(options.note !== undefined ? { note: options.note } : {}),

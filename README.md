@@ -1,34 +1,36 @@
-# room.exe
+# room.exe v2: 3D Anime Interactive Room Builder
 
-Ứng dụng web 2D cục bộ giúp kê thử nội thất phòng ở theo kích thước thực tế (`cm` / `in`) ngay trên trình duyệt, không cần đăng nhập hay backend.
+Ứng dụng web 3D cục bộ giúp dựng và trang trí phòng theo kích thước thực tế (`cm` / `in`) trong mô hình diorama phong cách anime ngay trên trình duyệt, không cần đăng nhập hay backend.
 
-A local-first 2D room layout planner to real scale (`cm` / `in`) running directly in the browser, with zero sign-up or backend required.
+A local-first 3D anime interactive room builder to real centimeter scale (`cm` / `in`) running directly in the browser, with zero sign-up or backend required.
 
 ---
 
 ## Tính năng chính / Key Features
 
 ### Tiếng Việt
-- **Mở lên dùng ngay:** Nạp sẵn bản vẽ mẫu phòng trọ `15.7 m²` kèm 2 phương án bố trí, mẫu phòng ngủ chữ L và mẫu phòng trống để kéo thả tức thì.
-- **Kích thước thực 1:1 (`cm` / `in`):** Hỗ trợ phòng chữ nhật và phòng chữ L (`120 cm` đến `2000 cm`), cửa ra vào kèm vòng cung mở 4 hướng, cửa sổ và ổ cắm điện gắn tường.
-- **Thư viện đồ & đồ tùy chỉnh:** 22 mẫu nội thất phổ biến (giường, tủ cánh mở/lùa, bàn làm việc, sofa, tủ lạnh, máy giặt, thảm...) cùng form tạo món đồ theo kích thước riêng.
-- **Kéo thả 60fps & tự động đo đạc:** Hít lưới `5 cm`, hít tường và căn thẳng cạnh (giữ `Alt` để tắt hít), đo khoảng cách 4 hướng tới tường hoặc đồ kế bên, giữ lịch sử Undo/Redo 50 bước.
-- **Kiểm tra không gian trực tiếp:** Tự động phát hiện đồ vượt tường, đè nhau, chắn vòng cung mở cửa, chắn vùng mở tủ và cảnh báo lối đi hẹp dưới `60 cm`.
-- **So sánh tối đa 5 phương án:** Nhân bản `Phương án A / B / C` để thử nhiều cách kê khác nhau trên cùng mặt bằng.
-- **Dự toán chi phí & chia sẻ link:** Gom nhóm số lượng đồ, tính tổng theo `VND` hoặc `USD`, sao chép bảng dạng Markdown/CSV, nén toàn bộ bản vẽ vào đường dẫn URL (`#s=...`) và tự lưu cục bộ trong `localStorage`.
-- **Xuất ảnh bản vẽ PNG 2x / 3x:** Tùy chọn nền sáng/tối, bật tắt lưới, vùng mở cửa, kích thước và khung chú thích để gửi tin nhắn hoặc in ấn.
-- **Song ngữ VI / EN, Sáng / Tối & Mobile:** Tương thích trình duyệt di động với thanh công cụ chạm tối thiểu `44×44 px`, kéo 1 ngón và pinch-zoom 2 ngón.
+- **Phòng 3D cel-shading phong cách anime:** Dùng `MeshToonMaterial` 3 bậc sáng tối, viền mực đậm rõ nét, bóng đổ mềm theo thời gian thực và 3 mẫu phòng dựng sẵn (phòng trọ `15.7 m²`, phòng ngủ chữ L, phòng trống) để xoay và sắp xếp ngay khi mở trang.
+- **Kéo thả trực tiếp trên sàn 3D:** Kéo nội thất 1:1 ngay trên mặt sàn với tính năng tự khóa góc xoay camera khi kéo, hít lưới `5 cm`, hít tường và căn thẳng cạnh (giữ `Alt` để tắt hít), giữ lịch sử Hoàn tác / Làm lại 50 bước.
+- **Đổi nhanh 49 kiểu dáng 3D & bảng màu:** 22 mẫu đồ phổ biến với 49 kiểu thiết kế 3D khác nhau (giường, tủ cánh mở/lùa, bàn học, sofa, kệ sách, đèn, cây cảnh, thảm...), đổi kiểu tại chỗ bằng 1 cú nhấp cùng 8 gam màu anime mà không mất vị trí hay giá tiền.
+- **5 kiểu sàn & 5 màu tường:** Chuyển tức thì giữa sàn gỗ sồi, gỗ óc chó, xương cá bạch dương, chiếu tatami, gạch kem cùng 5 tông tường thạch cao, kem ấm, xám xanh, xô thơm và lam đêm.
+- **3 tâm trạng ánh sáng thời gian thực:** Chuyển giữa `Sáng` (nắng sớm trong trẻo), `Chiều` (nắng vàng xiên qua cửa sổ mặc định) và `Đêm` (hoàng hôn chạng vạng kèm đèn bàn, đèn ngủ và màn hình phát sáng, tự đồng bộ giao diện HUD tối).
+- **Tải lên mô hình 3D riêng (`.glb` / `.gltf`):** Hỗ trợ nhập tệp `.glb` / `.gltf` tối đa `25 MB` từ máy tính, tự căn tỷ lệ theo kích thước `cm` đặt sẵn, lưu cục bộ trong `IndexedDB` của trình duyệt và tạo thêm đồ dạng khối tùy chỉnh.
+- **Tường cắt thông minh 360° & 3 góc máy:** Các bức tường chắn camera tự động hạ thấp thành gờ `14 cm` khi xoay 360°; chuyển nhanh giữa `Mô hình` (`1`), `Góc nhìn` (`2`) và `Từ trên` (`3`).
+- **Kiểm tra không gian, phương án & dự toán:** Phát hiện đồ vượt tường, đè nhau, chắn vòng cung mở cửa, chắn vùng mở tủ và lối đi hẹp dưới `60 cm`; so sánh tối đa 5 phương án (`A / B / C`), tính dự toán `VND` / `USD` (sao chép Markdown/CSV) và chia sẻ qua đường dẫn nén `#s=...`.
+- **Chụp ảnh bưu thiếp 3D PNG (`1x` / `2x`):** Xuất ảnh khung bưu thiếp tông Giấy Washi hoặc Mực Đêm kèm kích thước phòng, diện tích và tâm trạng ánh sáng để tải xuống hoặc sao chép vào clipboard.
+- **Song ngữ VI / EN & hỗ trợ di động:** Chuyển đổi tiếng Việt / tiếng Anh, hệ đo `cm` / `in`, ngăn trượt đáy di động với nút chạm tối thiểu `44×44 px`.
 
 ### English
-- **Instant workspace:** Opens directly into a preloaded `15.7 m²` studio plan with two layout options, plus L-shaped bedroom and empty room templates.
-- **True-to-scale drafting (`cm` / `in`):** Rectangle and L-shaped rooms (`120 cm` to `2000 cm`) with doors (4 swing directions), double-pane windows, and wall outlets.
-- **Catalog & custom items:** 22 everyday room presets (beds, wardrobes, desks, sofas, appliances, rugs) plus a custom dimension builder.
-- **60fps canvas & live measurements:** `5 cm` grid snap, wall snap, and edge/center alignment guides (hold `Alt` to disable snap), 4-direction clearance rays, and 50-step Undo/Redo history.
-- **Real-time spatial checks:** Flags out-of-bounds items, overlaps, blocked door swings, obstructed clearance zones, and walkways narrower than `60 cm`.
-- **Compare up to 5 layout options:** Duplicate `Option A / B / C` to test alternative arrangements side by side.
-- **Budget summary & URL sharing:** Groups identical items, calculates totals in `VND` or `USD`, copies tables as Markdown/CSV, compresses the full project into a shareable `#s=...` URL hash, and auto-saves to `localStorage`.
-- **High-resolution PNG export (2x / 3x):** Generates standalone blueprint images with light/dark themes, optional grid, clearance zones, dimensions, and furniture legend.
-- **Bilingual VI / EN, Light / Dark & Mobile:** Responsive bottom sheets (`44×44 px` tap targets), single-finger drag, and two-finger pinch-zoom on phones and tablets.
+- **Cel-shaded 3D anime room stage:** Built with 3-step `MeshToonMaterial` shading, crisp dark-ink outlines, soft real-time shadows, and 3 starter rooms (`15.7 m²` studio, L-shaped bedroom, empty room) ready to orbit and rearrange immediately.
+- **Direct 3D floor drag-and-drop:** Drag furniture 1:1 on the 3D floor while OrbitControls auto-locks during drag, with `5 cm` grid snap, wall snap, alignment guides (hold `Alt` to bypass snap), and 50-step Undo/Redo history.
+- **Quick-Swap 49 3D furniture styles:** 22 everyday room presets with 49 stylized 3D variants (beds, wardrobes, desks, sofas, bookshelves, lamps, plants, rugs), 1-click in-place style or category swapping, and 8 anime swatches without losing placement or pricing.
+- **5 floor & 5 wall finishes:** Switch between warm oak, dark walnut, herringbone birch, tatami mat, and cream ceramic floors paired with 5 matte plaster and twilight wall tones.
+- **3 real-time lighting moods:** Toggle `Morning` (clear daylight), `Afternoon` (default golden-hour sunbeams through windows), and `Night` (twilight sky with glowing lamps and screens, synced automatically with the Twilight Night HUD).
+- **Custom `.glb` / `.gltf` model uploads:** Drop local `.glb` / `.gltf` files up to `25 MB`, scale to real `cm` bounds, manage your local browser library in `IndexedDB`, or build custom-sized box items.
+- **360° smart cutaway walls & 3 camera presets:** Camera-facing walls smoothly drop to a `14 cm` curb as you orbit 360°; switch between `Diorama` (`1`), `Eye-level` (`2`), and `Top-down` (`3`) camera views.
+- **Live spatial checks, variants & budget:** Flags out-of-bounds items, overlaps, blocked door swings, clearance conflicts, and walkways under `60 cm`; compare up to 5 layout options, tally `VND` / `USD` budgets (copy Markdown/CSV), and share via compressed `#s=...` URL hashes.
+- **3D studio postcard PNG export (`1x` / `2x`):** Renders framed Washi-Ivory or Twilight-Ink 3D snapshots with room specs and lighting mood for download or clipboard copy.
+- **Bilingual VI / EN & mobile-ready:** Instant Vietnamese/English and `cm`/`in` switching, responsive mobile bottom sheets, and `44×44 px` minimum touch targets.
 
 ---
 
@@ -36,21 +38,25 @@ A local-first 2D room layout planner to real scale (`cm` / `in`) running directl
 
 | Phím / Key | Tiếng Việt | English |
 | :--- | :--- | :--- |
+| `1` / `2` / `3` | Đổi góc máy: Mô hình / Góc nhìn / Từ trên | Switch camera: Diorama / Eye-level / Top-down |
+| `0` | Đặt lại góc máy mặc định | Reset 3D camera view |
+| `R` | Xoay món đồ đang chọn `90°` | Rotate selected item `90°` |
+| `Arrow keys` | Dịch chuyển món đồ `1 cm` | Nudge selected item `1 cm` |
+| `Shift + Arrow keys` | Dịch chuyển món đồ `10 cm` | Nudge selected item `10 cm` |
+| `Alt + Drag` | Tạm tắt hít lưới và hít tường khi kéo | Temporarily disable grid/wall snap while dragging |
 | `Ctrl / Cmd + Z` | Hoàn tác | Undo |
 | `Ctrl / Cmd + Shift + Z` hoặc `Ctrl + Y` | Làm lại | Redo |
-| `R` | Xoay món đồ đang chọn `90°` | Rotate selected item `90°` |
 | `Ctrl / Cmd + D` | Nhân bản món đồ đang chọn | Duplicate selected item |
-| `Delete` / `Backspace` | Xóa món đồ hoặc chi tiết tường đang chọn | Delete selected item or wall opening |
-| `Arrow keys` | Dịch chuyển `1 cm` | Nudge by `1 cm` |
-| `Shift + Arrow keys` | Dịch chuyển `10 cm` | Nudge by `10 cm` |
-| `0` | Căn phòng vừa khung nhìn | Fit floor plan to screen |
-| `Space + Drag` | Di chuyển vùng nhìn (pan) | Pan canvas |
-| `Alt + Drag` | Tạm tắt hít lưới khi kéo/resize | Temporarily disable snap while dragging |
-| `Escape` | Đóng hộp thoại hoặc bỏ chọn | Close active modal/sheet or clear selection |
+| `Delete` / `Backspace` | Xóa món đồ hoặc cửa/cửa sổ đang chọn | Delete selected item or wall opening |
+| `Escape` | Đóng hộp thoại, hủy kéo hoặc bỏ chọn | Close modal/sheet, cancel drag, or clear selection |
 
 ---
 
-## Cài đặt & chạy cục bộ / Local Setup & Scripts
+## Công nghệ & Cài đặt cục bộ / Tech Stack & Local Setup
+
+- **Framework:** Next.js 15, React 19, TypeScript (strict), Tailwind CSS v4
+- **3D Engine:** Three.js, React Three Fiber (`@react-three/fiber`), Drei (`@react-three/drei`)
+- **State & Persistence:** Zustand, `localStorage`, `IndexedDB` (local `.glb`/`.gltf` models), `lz-string` URL sharing
 
 Yêu cầu Node.js `>= 20` và `npm`. / Requires Node.js `>= 20` and `npm`.
 
@@ -65,12 +71,12 @@ Mở `http://localhost:3000` trên trình duyệt. / Open `http://localhost:3000
 
 | Command | Mô tả / Description |
 | :--- | :--- |
-| `npm run dev` | Chạy server phát triển Next.js / Start Next.js development server |
-| `npm run build` | Build bản production tĩnh / Build production bundle |
+| `npm run dev` | Chạy máy chủ phát triển Next.js / Start Next.js development server |
+| `npm run build` | Build bản production / Build production bundle |
 | `npm run start` | Chạy bản production sau khi build / Serve production build |
 | `npm run typecheck` | Kiểm tra TypeScript strict (`tsc --noEmit`) / Run TypeScript strict checks |
 | `npm run lint` | Kiểm tra ESLint (`eslint .`) / Run ESLint |
-| `npm test` | Chạy toàn bộ unit test qua `tsx --test` / Run all unit tests with `tsx --test` |
+| `npm test` | Chạy toàn bộ unit test (`tsx --test`) / Run all unit tests |
 | `npm run predeploy:check` | Chạy đầy đủ `typecheck + lint + test + build` / Full release gate check |
 
 ---
@@ -79,35 +85,36 @@ Mở `http://localhost:3000` trên trình duyệt. / Open `http://localhost:3000
 
 ```text
 app/
-  layout.tsx          # Font loading (Be Vietnam Pro, JetBrains Mono) & zero-flash theme init
-  globals.css         # Architectural Blueprint semantic tokens (Light/Dark, WCAG AA, motion)
-  page.tsx            # Client hydration (URL hash -> localStorage -> template) & workspace shell
+  layout.tsx                 # Fonts (Be Vietnam Pro, JetBrains Mono) & zero-flash theme init
+  globals.css                # Washi-Ivory Daylight & Twilight Ink Night semantic tokens (WCAG AA)
+  page.tsx                   # Full-bleed 3D stage, floating HUD overlays, hydration & mood sync
 components/
-  TopBar.tsx          # Project title, variant switcher, undo/redo, unit/locale/theme, modals
-  CatalogSidebar.tsx  # Room presets, wall openings quick-add, custom furniture form
-  InspectorPanel.tsx  # Room overview, spatial issue list, item & opening property editors
-  MobileInspectorSheet.tsx  # Mobile bottom sheet (Catalog, Inspector, Tools/Menu) & selection bar
-  RoomConfigModal.tsx       # Rectangle & L-shape room editor with live blueprint preview
-  BudgetSummaryModal.tsx    # Itemized budget table (VND/USD) with Markdown & CSV export
-  TemplatePickerModal.tsx   # Starter room template gallery with mini SVG previews
-  ExportModal.tsx           # Live 2x/3x PNG blueprint renderer, preview, download & clipboard copy
-  canvas/                   # 60fps interactive SVG floor plan (FloorCanvas, RoomShellLayer,
-                            # FurnitureSymbol, MeasurementGuides, CanvasControls)
+  TopBar.tsx                 # Floating studio top bar (variants, 3 lighting moods, undo/redo, CTA)
+  CatalogDrawer.tsx          # Left dock: Furniture catalog, Floor/Wall finishes & .glb/.gltf uploader
+  QuickSwapDock.tsx          # Contextual right card: 1-click 3D style/preset swap, swatches, details
+  MobileInspectorSheet.tsx   # Mobile bottom sheet (Catalog, Quick Swap, Menu) & selection pill
+  RoomConfigModal.tsx        # Rectangle & L-shape room geometry editor with live preview
+  BudgetSummaryModal.tsx     # Grouped VND/USD budget table with Markdown & CSV copy
+  TemplatePickerModal.tsx    # Starter 3D room templates with floor/wall finish & mood previews
+  ExportModal.tsx            # Live 1x/2x 3D studio postcard PNG preview, download & clipboard copy
+  scene/                     # R3F 3D stage: Room3DScene, AnimeRoomShell (360° cutaway), AnimeLighting,
+                             # AnimeFurnitureMesh (49 styles), CustomGlbMesh, DragController3D,
+                             # CameraRig, SceneControlsHUD, toonMaterials
 hooks/
-  useCanvasInteractions.ts  # Pointer drag, resize, rotate, pinch-zoom, wheel zoom, auto-fit
-  useKeyboardShortcuts.ts   # Global workspace shortcuts with input/IME/modal guards
+  useKeyboardShortcuts.ts    # Global shortcuts (1/2/3/0 camera, R, arrows, undo/redo, duplicate)
 lib/
-  geometry/           # Pure TypeScript 2D geometry (polygons, OBBs, SAT collision, snap, rays)
-  catalog/            # Curated room furniture presets & color swatches
-  templates.ts        # Starter room templates (15.7 m² studio, L-shaped bedroom, empty room)
-  units.ts            # Metric (cm/m) & Imperial (ft/in) formatting, parsing, currency formatting
-  i18n.ts             # Complete VI / EN dictionary
-  share.ts            # LZ-String URL hash codec, strict schema validation & URL sanitization
-  export-png.ts       # Self-contained SVG-to-Canvas high-resolution PNG exporter
+  geometry/                  # Pure centimeter geometry engine (polygons, OBB/SAT collisions, snap)
+  catalog/                   # 22 furniture presets, 49 3D styles, 5 floor & 5 wall finishes, swatches
+  custom-models.ts           # Validated .glb/.gltf local IndexedDB + object URL manager (<= 25 MB)
+  export-3d-png.ts           # Studio postcard 3D snapshot PNG compositor
+  templates.ts               # Starter 3D room templates
+  units.ts                   # Metric (cm/m) & Imperial (ft/in) + VND/USD formatting
+  i18n.ts                    # Complete VI / EN dictionary
+  share.ts                   # LZ-String URL hash codec, schema validation & URL sanitization
 store/
-  useLayoutStore.ts   # Zustand project state, 50-step coalesced Undo/Redo, localStorage persist
-  useUiStore.ts       # Viewport zoom/pan, selection, layer toggles, locale, theme & modal state
+  useLayoutStore.ts          # Zustand project state, 50-step coalesced Undo/Redo, Quick-Swap actions
+  useUiStore.ts              # 3D camera preset, drag lock, selection, drawer, locale & theme sync
 ```
 
-Hệ thống thiết kế màu sắc, tỷ lệ chữ và chuyển động được ghi rõ trong [`DESIGN.md`](./DESIGN.md).  
-Color tokens, typography scale, and motion rules are documented in [`DESIGN.md`](./DESIGN.md).
+Đặc tả sản phẩm và hệ thống thiết kế được ghi tại [`PRODUCT.md`](./PRODUCT.md) và [`DESIGN.md`](./DESIGN.md).  
+Product specification and design tokens are documented in [`PRODUCT.md`](./PRODUCT.md) and [`DESIGN.md`](./DESIGN.md).

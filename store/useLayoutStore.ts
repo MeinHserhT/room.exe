@@ -1,19 +1,28 @@
 import { create } from 'zustand';
 import type {
   BoundaryShape,
+  CatalogPreset,
   Currency,
   DisplayUnit,
+  FloorFinishId,
   ItemClearance,
   LayoutProject,
   LayoutVariant,
+  LightingMood,
+  Locale,
   PlacedItem,
+  RoomStyle,
+  WallFinishId,
   WallOpening,
   WorkspaceMode,
 } from '../lib/geometry/types';
+import { getItemAabb, getItemCenter } from '../lib/geometry/bounds';
 import { clampOpeningOffset, getWallSegments } from '../lib/geometry/polygon';
 import {
   MAX_BOUNDARY_CM,
   MAX_ITEM_DIM_CM,
+  MAX_ITEM_HEIGHT_CM,
+  MIN_ITEM_HEIGHT_CM,
   sanitizeProductUrl,
   validateLayoutProject,
 } from '../lib/share';
@@ -21,11 +30,40 @@ import {
 export const STORAGE_KEY = 'room-exe-project-v1';
 export const MAX_HISTORY = 50;
 export const MAX_VARIANTS = 5;
+export const DEFAULT_ROOM_STYLE: RoomStyle = {
+  floorFinish: 'warm-oak',
+  wallFinish: 'washi-cream',
+  lightingMood: 'afternoon',
+};
+
 const SAVE_DEBOUNCE_MS = 300;
 const DUPLICATE_OFFSET_CM = 20;
 const MAX_COORD_CM = 10_000;
 const MAX_CLEARANCE_CM = 500;
 const MAX_PRICE = 1_000_000_000_000;
+const MAX_STYLE_VARIANT_LENGTH = 64;
+const MAX_CUSTOM_MODEL_ID_LENGTH = 80;
+const MAX_CUSTOM_MODEL_NAME_LENGTH = 120;
+
+const VALID_FLOOR_FINISHES = new Set<FloorFinishId>([
+  'warm-oak',
+  'herringbone-birch',
+  'tatami-mat',
+  'cream-tile',
+  'walnut-plank',
+]);
+const VALID_WALL_FINISHES = new Set<WallFinishId>([
+  'washi-cream',
+  'sunlit-peach',
+  'sage-mist',
+  'sky-plaster',
+  'soft-slate',
+]);
+const VALID_LIGHTING_MOODS = new Set<LightingMood>([
+  'morning',
+  'afternoon',
+  'night',
+]);
 
 export interface LoadProjectOptions {
   resetHistory?: boolean;
@@ -52,11 +90,14 @@ export interface LayoutStoreActions {
   setUnit: (unit: DisplayUnit) => void;
   setCurrency: (currency: Currency) => void;
   updateBoundary: (boundary: BoundaryShape) => void;
+  updateRoomStyle: (patch: Partial<RoomStyle>) => void;
   addOpening: (opening: NewOpeningInput) => string;
   updateOpening: (id: string, patch: OpeningPatch) => void;
   removeOpening: (id: string) => void;
   addItem: (item: NewItemInput) => string;
   updateItem: (id: string, patch: ItemPatch) => void;
+  swapItemStyle: (id: string, styleVariant: string) => void;
+  swapItemPreset: (id: string, nextPreset: CatalogPreset, locale: Locale) => void;
   removeItem: (id: string) => void;
   duplicateItem: (id: string) => string | null;
   rotateItem: (id: string, deltaDeg: number) => void;
@@ -152,6 +193,27 @@ function cloneOpening(opening: WallOpening): WallOpening {
   return copy;
 }
 
+function sanitizeShortString(value: string | undefined, maxLen: number): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return undefined;
+  return trimmed.slice(0, maxLen);
+}
+
+function cloneRoomStyle(style: RoomStyle): RoomStyle {
+  return {
+    floorFinish: VALID_FLOOR_FINISHES.has(style.floorFinish)
+      ? style.floorFinish
+      : DEFAULT_ROOM_STYLE.floorFinish,
+    wallFinish: VALID_WALL_FINISHES.has(style.wallFinish)
+      ? style.wallFinish
+      : DEFAULT_ROOM_STYLE.wallFinish,
+    lightingMood: VALID_LIGHTING_MOODS.has(style.lightingMood)
+      ? style.lightingMood
+      : DEFAULT_ROOM_STYLE.lightingMood,
+  };
+}
+
 function cloneItem(item: PlacedItem): PlacedItem {
   const copy: PlacedItem = {
     id: item.id,
@@ -165,6 +227,24 @@ function cloneItem(item: PlacedItem): PlacedItem {
     rotation: normalizeRotation(item.rotation),
     color: item.color,
   };
+  if (item.height !== undefined && Number.isFinite(item.height)) {
+    copy.height = clampFinite(item.height, MIN_ITEM_HEIGHT_CM, MAX_ITEM_HEIGHT_CM, 75);
+  }
+  const styleVariant = sanitizeShortString(item.styleVariant, MAX_STYLE_VARIANT_LENGTH);
+  if (styleVariant !== undefined) {
+    copy.styleVariant = styleVariant;
+  }
+  const customModelId = sanitizeShortString(item.customModelId, MAX_CUSTOM_MODEL_ID_LENGTH);
+  if (customModelId !== undefined) {
+    copy.customModelId = customModelId;
+  }
+  const customModelName = sanitizeShortString(
+    item.customModelName,
+    MAX_CUSTOM_MODEL_NAME_LENGTH,
+  );
+  if (customModelName !== undefined) {
+    copy.customModelName = customModelName;
+  }
   if (item.clearance !== undefined) {
     copy.clearance = cloneClearance(item.clearance);
   }
@@ -190,13 +270,17 @@ function cloneItem(item: PlacedItem): PlacedItem {
 }
 
 function cloneVariant(variant: LayoutVariant): LayoutVariant {
-  return {
+  const copy: LayoutVariant = {
     id: variant.id,
     label: variant.label,
     boundary: cloneBoundary(variant.boundary),
     openings: variant.openings.map(cloneOpening),
     items: variant.items.map(cloneItem),
   };
+  if (variant.roomStyle !== undefined) {
+    copy.roomStyle = cloneRoomStyle(variant.roomStyle);
+  }
+  return copy;
 }
 
 function cloneProject(project: LayoutProject): LayoutProject {
@@ -345,6 +429,49 @@ function applyItemPatch(item: PlacedItem, patch: ItemPatch): PlacedItem {
     next.rotation = normalizeRotation(patch.rotation);
   }
   if (patch.color !== undefined) next.color = patch.color;
+
+  if ('height' in patch) {
+    if (patch.height === undefined) {
+      delete next.height;
+    } else if (Number.isFinite(patch.height)) {
+      next.height = clampFinite(
+        patch.height,
+        MIN_ITEM_HEIGHT_CM,
+        MAX_ITEM_HEIGHT_CM,
+        next.height ?? 75,
+      );
+    }
+  }
+
+  if ('styleVariant' in patch) {
+    const sanitized = sanitizeShortString(patch.styleVariant, MAX_STYLE_VARIANT_LENGTH);
+    if (sanitized === undefined) {
+      delete next.styleVariant;
+    } else {
+      next.styleVariant = sanitized;
+    }
+  }
+
+  if ('customModelId' in patch) {
+    const sanitized = sanitizeShortString(patch.customModelId, MAX_CUSTOM_MODEL_ID_LENGTH);
+    if (sanitized === undefined) {
+      delete next.customModelId;
+    } else {
+      next.customModelId = sanitized;
+    }
+  }
+
+  if ('customModelName' in patch) {
+    const sanitized = sanitizeShortString(
+      patch.customModelName,
+      MAX_CUSTOM_MODEL_NAME_LENGTH,
+    );
+    if (sanitized === undefined) {
+      delete next.customModelName;
+    } else {
+      next.customModelName = sanitized;
+    }
+  }
 
   if ('clearance' in patch) {
     if (patch.clearance === undefined) {
@@ -583,6 +710,58 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
     });
   },
 
+  updateRoomStyle: (patch) => {
+    set((state) => {
+      const nextProject = updateActiveVariantInProject(
+        state.project,
+        (variant) => {
+          const base = variant.roomStyle
+            ? cloneRoomStyle(variant.roomStyle)
+            : { ...DEFAULT_ROOM_STYLE };
+
+          const nextStyle: RoomStyle = {
+            floorFinish:
+              patch.floorFinish !== undefined &&
+              VALID_FLOOR_FINISHES.has(patch.floorFinish)
+                ? patch.floorFinish
+                : base.floorFinish,
+            wallFinish:
+              patch.wallFinish !== undefined &&
+              VALID_WALL_FINISHES.has(patch.wallFinish)
+                ? patch.wallFinish
+                : base.wallFinish,
+            lightingMood:
+              patch.lightingMood !== undefined &&
+              VALID_LIGHTING_MOODS.has(patch.lightingMood)
+                ? patch.lightingMood
+                : base.lightingMood,
+          };
+
+          if (
+            variant.roomStyle !== undefined &&
+            variant.roomStyle.floorFinish === nextStyle.floorFinish &&
+            variant.roomStyle.wallFinish === nextStyle.wallFinish &&
+            variant.roomStyle.lightingMood === nextStyle.lightingMood
+          ) {
+            return null;
+          }
+
+          return {
+            ...variant,
+            roomStyle: nextStyle,
+          };
+        },
+      );
+      if (!nextProject) return state;
+      return {
+        project: nextProject,
+        past: pushPast(state.past, state.project),
+        future: [],
+        pendingSnapshot: null,
+      };
+    });
+  },
+
   addOpening: (openingInput) => {
     const id = openingInput.id ?? createId('op');
     const newOpening: WallOpening = cloneOpening({
@@ -699,6 +878,172 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
             items: variant.items.map((item) =>
               item.id === id ? applyItemPatch(item, patch) : item,
             ),
+          };
+        },
+      );
+      if (!nextProject) return state;
+      return {
+        project: nextProject,
+        past: pushPast(state.past, state.project),
+        future: [],
+        pendingSnapshot: null,
+      };
+    });
+  },
+
+  swapItemStyle: (id, styleVariant) => {
+    const sanitized = sanitizeShortString(styleVariant, MAX_STYLE_VARIANT_LENGTH);
+    if (sanitized === undefined) return;
+
+    set((state) => {
+      const nextProject = updateActiveVariantInProject(
+        state.project,
+        (variant) => {
+          const target = variant.items.find((item) => item.id === id);
+          if (!target || target.styleVariant === sanitized) return null;
+          return {
+            ...variant,
+            items: variant.items.map((item) =>
+              item.id === id ? { ...cloneItem(item), styleVariant: sanitized } : item,
+            ),
+          };
+        },
+      );
+      if (!nextProject) return state;
+      return {
+        project: nextProject,
+        past: pushPast(state.past, state.project),
+        future: [],
+        pendingSnapshot: null,
+      };
+    });
+  },
+
+  swapItemPreset: (id, nextPreset, locale) => {
+    set((state) => {
+      const nextProject = updateActiveVariantInProject(
+        state.project,
+        (variant) => {
+          const target = variant.items.find((item) => item.id === id);
+          if (!target) return null;
+
+          const prevCenter = getItemCenter(target);
+          const nextWidth = clampFinite(
+            nextPreset.defaultWidth,
+            1,
+            MAX_ITEM_DIM_CM,
+            target.width,
+          );
+          const nextDepth = clampFinite(
+            nextPreset.defaultDepth,
+            1,
+            MAX_ITEM_DIM_CM,
+            target.depth,
+          );
+
+          const rawX = prevCenter.x - nextWidth / 2;
+          const rawY = prevCenter.y - nextDepth / 2;
+          const draftAabb = getItemAabb({
+            x: rawX,
+            y: rawY,
+            width: nextWidth,
+            depth: nextDepth,
+            rotation: target.rotation,
+          });
+          const halfAabbW = draftAabb.width / 2;
+          const halfAabbH = draftAabb.height / 2;
+
+          const clampedCx =
+            draftAabb.width <= variant.boundary.width
+              ? clampFinite(
+                  prevCenter.x,
+                  halfAabbW,
+                  variant.boundary.width - halfAabbW,
+                  prevCenter.x,
+                )
+              : prevCenter.x;
+          const clampedCy =
+            draftAabb.height <= variant.boundary.height
+              ? clampFinite(
+                  prevCenter.y,
+                  halfAabbH,
+                  variant.boundary.height - halfAabbH,
+                  prevCenter.y,
+                )
+              : prevCenter.y;
+
+          const nextX = clampFinite(
+            clampedCx - nextWidth / 2,
+            -MAX_COORD_CM,
+            MAX_COORD_CM,
+            rawX,
+          );
+          const nextY = clampFinite(
+            clampedCy - nextDepth / 2,
+            -MAX_COORD_CM,
+            MAX_COORD_CM,
+            rawY,
+          );
+
+          const swapped: PlacedItem = {
+            ...cloneItem(target),
+            presetId: nextPreset.id,
+            category: nextPreset.category,
+            label:
+              nextPreset.name[locale] ||
+              nextPreset.name.vi ||
+              nextPreset.name.en ||
+              target.label,
+            x: nextX,
+            y: nextY,
+            width: nextWidth,
+            depth: nextDepth,
+            rotation: target.rotation,
+          };
+
+          if (
+            nextPreset.defaultHeight !== undefined &&
+            Number.isFinite(nextPreset.defaultHeight)
+          ) {
+            swapped.height = clampFinite(
+              nextPreset.defaultHeight,
+              MIN_ITEM_HEIGHT_CM,
+              MAX_ITEM_HEIGHT_CM,
+              75,
+            );
+          } else {
+            delete swapped.height;
+          }
+
+          if (nextPreset.clearance !== undefined) {
+            swapped.clearance = cloneClearance(nextPreset.clearance);
+          } else {
+            delete swapped.clearance;
+          }
+
+          if (nextPreset.nonBlocking !== undefined) {
+            swapped.nonBlocking = nextPreset.nonBlocking;
+          } else {
+            delete swapped.nonBlocking;
+          }
+
+          const firstStyle = sanitizeShortString(
+            nextPreset.styleVariants?.[0]?.id,
+            MAX_STYLE_VARIANT_LENGTH,
+          );
+          if (firstStyle !== undefined) {
+            swapped.styleVariant = firstStyle;
+          } else {
+            delete swapped.styleVariant;
+          }
+
+          // Swapping to a catalog preset detaches any previous custom .glb/.gltf asset
+          delete swapped.customModelId;
+          delete swapped.customModelName;
+
+          return {
+            ...variant,
+            items: variant.items.map((item) => (item.id === id ? swapped : item)),
           };
         },
       );
@@ -946,6 +1291,7 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
       boundary: cloneBoundary(active.boundary),
       openings: active.openings.map(cloneOpening),
       items: [],
+      ...(active.roomStyle ? { roomStyle: cloneRoomStyle(active.roomStyle) } : {}),
     };
 
     set((state) => {

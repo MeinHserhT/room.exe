@@ -1,9 +1,139 @@
-import type { CatalogPreset } from '../geometry/types';
+import type {
+  CatalogPreset,
+  FurnitureStyleOption,
+} from '../geometry/types';
+
+export const STYLE_VARIANTS_BY_SVG_KIND: Record<string, FurnitureStyleOption[]> = {
+  bed: [
+    { id: 'japanese-low', name: { vi: 'Gỗ thấp kiểu Nhật', en: 'Japanese low platform' } },
+    { id: 'nordic-oak', name: { vi: 'Gỗ sồi Bắc Âu', en: 'Nordic oak frame' } },
+    { id: 'cozy-canopy', name: { vi: 'Giường khung màn', en: 'Cozy canopy' } },
+  ],
+  nightstand: [
+    { id: 'wooden-lamp', name: { vi: 'Gỗ kèm đèn ngủ', en: 'Wood with warm lamp' } },
+    { id: 'minimal-drawer', name: { vi: 'Hộc kéo tối giản', en: 'Minimal drawer' } },
+    { id: 'rattan-round', name: { vi: 'Mây đan dáng tròn', en: 'Round rattan' } },
+  ],
+  'wardrobe-hinged': [
+    { id: 'oak-slatted', name: { vi: 'Nan gỗ sồi', en: 'Slatted oak' } },
+    { id: 'pastel-panel', name: { vi: 'Cánh phẳng pastel', en: 'Pastel panel' } },
+    { id: 'glass-frame', name: { vi: 'Cánh kính khung gỗ', en: 'Framed glass' } },
+  ],
+  'wardrobe-sliding': [
+    { id: 'shoji-screen', name: { vi: 'Cửa trượt Shoji', en: 'Shoji screen' } },
+    { id: 'oak-slatted', name: { vi: 'Nan gỗ sồi', en: 'Slatted oak' } },
+    { id: 'mirror-panel', name: { vi: 'Cánh gương toàn thân', en: 'Full mirror panel' } },
+  ],
+  bookshelf: [
+    { id: 'open-ladder', name: { vi: 'Kệ thang mở', en: 'Open ladder' } },
+    { id: 'grid-cube', name: { vi: 'Ô vuông chia ngăn', en: 'Grid cube' } },
+    { id: 'arched-niche', name: { vi: 'Kệ vòm cong', en: 'Arched niche' } },
+  ],
+  'shoe-cabinet': [
+    { id: 'slatted-bench', name: { vi: 'Tủ nan kèm ghế ngồi', en: 'Slatted bench' } },
+    { id: 'pastel-panel', name: { vi: 'Cánh phẳng pastel', en: 'Pastel panel' } },
+  ],
+  desk: [
+    { id: 'wood-study', name: { vi: 'Bàn học gỗ ấm', en: 'Warm wood study' } },
+    { id: 'lofi-gaming', name: { vi: 'Góc máy tính lofi', en: 'Lofi desk setup' } },
+    { id: 'floating-shelf', name: { vi: 'Bàn kèm kệ nổi', en: 'Desk with floating shelf' } },
+  ],
+  chair: [
+    { id: 'ergo-mesh', name: { vi: 'Lưới công thái học', en: 'Ergonomic mesh' } },
+    { id: 'cozy-cushion', name: { vi: 'Đệm nỉ êm ái', en: 'Cozy cushion' } },
+    { id: 'wood-cafe', name: { vi: 'Ghế gỗ quán cà phê', en: 'Wooden cafe chair' } },
+  ],
+  sofa: [
+    { id: 'plush-cloud', name: { vi: 'Sofa mây bo tròn', en: 'Plush cloud' } },
+    { id: 'midcentury-wood', name: { vi: 'Khung gỗ cổ điển', en: 'Midcentury wood' } },
+    { id: 'futon-low', name: { vi: 'Sofa bệt kiểu Nhật', en: 'Low futon' } },
+  ],
+  'coffee-table': [
+    { id: 'round-wood', name: { vi: 'Bàn tròn mặt gỗ', en: 'Round wood' } },
+    { id: 'kotatsu-low', name: { vi: 'Bàn sưởi Kotatsu', en: 'Low kotatsu' } },
+    { id: 'glass-top', name: { vi: 'Mặt kính khung gỗ', en: 'Glass top' } },
+  ],
+  'tv-stand': [
+    { id: 'media-console', name: { vi: 'Kệ hiện đại thấp', en: 'Media console' } },
+    { id: 'retro-wood', name: { vi: 'Kệ gỗ cổ điển', en: 'Retro wood' } },
+  ],
+  'dining-table': [
+    { id: 'cafe-set', name: { vi: 'Bộ bàn ăn quán cà phê', en: 'Cafe dining set' } },
+    { id: 'bistro-round', name: { vi: 'Bàn tròn bistro', en: 'Round bistro' } },
+  ],
+  fridge: [
+    { id: 'retro-round', name: { vi: 'Cổ điển bo góc', en: 'Retro rounded' } },
+    { id: 'modern-tall', name: { vi: 'Hiện đại cánh phẳng', en: 'Modern tall' } },
+  ],
+  washer: [
+    { id: 'front-load', name: { vi: 'Cửa trước', en: 'Front load' } },
+    { id: 'top-load', name: { vi: 'Cửa trên', en: 'Top load' } },
+  ],
+  plant: [
+    { id: 'monstera-pot', name: { vi: 'Trầu bà lá xẻ', en: 'Monstera pot' } },
+    { id: 'fiddle-tree', name: { vi: 'Bàng Singapore', en: 'Fiddle leaf fig' } },
+    { id: 'bonsai-stand', name: { vi: 'Chậu bonsai đôn gỗ', en: 'Bonsai on stand' } },
+  ],
+  rug: [
+    { id: 'woven-border', name: { vi: 'Dệt sợi viền nổi', en: 'Woven border' } },
+    { id: 'round-fluffy', name: { vi: 'Thảm tròn lông xù', en: 'Round fluffy' } },
+    { id: 'checkered-retro', name: { vi: 'Caro cổ điển', en: 'Retro checkered' } },
+  ],
+  vanity: [
+    { id: 'arched-mirror', name: { vi: 'Gương vòm cong', en: 'Arched mirror' } },
+    { id: 'round-mirror', name: { vi: 'Gương tròn đèn viền', en: 'Round mirror' } },
+  ],
+  armchair: [
+    { id: 'plush-cloud', name: { vi: 'Ghế đệm mây', en: 'Plush cloud' } },
+    { id: 'wood-cafe', name: { vi: 'Ghế tựa gỗ ấm', en: 'Warm wood lounge' } },
+  ],
+  custom: [
+    { id: 'minimal-box', name: { vi: 'Khối tối giản', en: 'Minimal block' } },
+    { id: 'wood-crate', name: { vi: 'Thùng gỗ trang trí', en: 'Wood crate' } },
+  ],
+};
+
+export const DEFAULT_HEIGHT_BY_SVG_KIND: Record<string, number> = {
+  bed: 85,
+  nightstand: 52,
+  vanity: 135,
+  'wardrobe-hinged': 200,
+  'wardrobe-sliding': 205,
+  bookshelf: 165,
+  'shoe-cabinet': 95,
+  desk: 75,
+  chair: 92,
+  sofa: 82,
+  armchair: 80,
+  'coffee-table': 42,
+  'tv-stand': 52,
+  'dining-table': 75,
+  fridge: 172,
+  washer: 85,
+  plant: 115,
+  rug: 2,
+  custom: 75,
+};
+
+const DEFAULT_CUSTOM_STYLE_VARIANTS: FurnitureStyleOption[] = [
+  { id: 'minimal-box', name: { vi: 'Khối tối giản', en: 'Minimal block' } },
+  { id: 'wood-crate', name: { vi: 'Thùng gỗ trang trí', en: 'Wood crate' } },
+];
+
+const DEFAULT_CUSTOM_HEIGHT = 75;
+
+export function getStyleVariantsForSvgKind(svgKind: string): FurnitureStyleOption[] {
+  return STYLE_VARIANTS_BY_SVG_KIND[svgKind] ?? DEFAULT_CUSTOM_STYLE_VARIANTS;
+}
+
+export function getDefaultHeightForSvgKind(svgKind: string): number {
+  return DEFAULT_HEIGHT_BY_SVG_KIND[svgKind] ?? DEFAULT_CUSTOM_HEIGHT;
+}
 
 /**
- * Curated architectural room furniture presets (real dimensions in cm).
- * Colors use calm drafting neutrals that stay crisp in Light and Dark themes
- * without clashing with crimson error or amber warning outlines.
+ * Curated room furniture presets with real-world centimeter dimensions and 3D anime style variants.
+ * Colors follow the Cozy Slice-of-Life Anime studio palette so cel-shading stays warm and legible
+ * without clashing with crimson error or ochre amber warning indicators.
  * Local `front` clearance extends along +y (bottom edge at rotation 0).
  */
 export const ROOM_PRESETS: CatalogPreset[] = [
@@ -15,10 +145,12 @@ export const ROOM_PRESETS: CatalogPreset[] = [
     name: { vi: 'Giường đơn 1m2', en: 'Single bed 120×200' },
     defaultWidth: 120,
     defaultDepth: 200,
+    defaultHeight: 82,
     minWidth: 90,
     minDepth: 180,
-    defaultColor: '#D8E3F0',
+    defaultColor: '#8EA88E',
     svgKind: 'bed',
+    styleVariants: STYLE_VARIANTS_BY_SVG_KIND.bed,
   },
   {
     id: 'bed-160',
@@ -27,10 +159,12 @@ export const ROOM_PRESETS: CatalogPreset[] = [
     name: { vi: 'Giường đôi 1m6', en: 'Queen bed 160×200' },
     defaultWidth: 160,
     defaultDepth: 200,
+    defaultHeight: 85,
     minWidth: 140,
     minDepth: 190,
-    defaultColor: '#D8E3F0',
+    defaultColor: '#6D82A8',
     svgKind: 'bed',
+    styleVariants: STYLE_VARIANTS_BY_SVG_KIND.bed,
   },
   {
     id: 'bed-180',
@@ -39,10 +173,12 @@ export const ROOM_PRESETS: CatalogPreset[] = [
     name: { vi: 'Giường King 1m8', en: 'King bed 180×200' },
     defaultWidth: 180,
     defaultDepth: 200,
+    defaultHeight: 88,
     minWidth: 160,
     minDepth: 190,
-    defaultColor: '#D1DFEE',
+    defaultColor: '#D2856D',
     svgKind: 'bed',
+    styleVariants: STYLE_VARIANTS_BY_SVG_KIND.bed,
   },
   {
     id: 'nightstand',
@@ -51,11 +187,13 @@ export const ROOM_PRESETS: CatalogPreset[] = [
     name: { vi: 'Tủ đầu giường', en: 'Nightstand' },
     defaultWidth: 45,
     defaultDepth: 40,
+    defaultHeight: 52,
     minWidth: 30,
     minDepth: 30,
     clearance: { front: 35 },
-    defaultColor: '#E1DDD5',
+    defaultColor: '#D9A875',
     svgKind: 'nightstand',
+    styleVariants: STYLE_VARIANTS_BY_SVG_KIND.nightstand,
   },
   {
     id: 'vanity',
@@ -64,11 +202,13 @@ export const ROOM_PRESETS: CatalogPreset[] = [
     name: { vi: 'Bàn trang điểm', en: 'Vanity desk' },
     defaultWidth: 90,
     defaultDepth: 45,
+    defaultHeight: 135,
     minWidth: 60,
     minDepth: 35,
     clearance: { front: 60 },
-    defaultColor: '#E3DFD7',
+    defaultColor: '#F2E9DC',
     svgKind: 'vanity',
+    styleVariants: STYLE_VARIANTS_BY_SVG_KIND.vanity,
   },
 
   // Storage
@@ -79,11 +219,13 @@ export const ROOM_PRESETS: CatalogPreset[] = [
     name: { vi: 'Tủ quần áo 2 cánh', en: '2-door wardrobe' },
     defaultWidth: 120,
     defaultDepth: 60,
+    defaultHeight: 200,
     minWidth: 80,
     minDepth: 45,
     clearance: { front: 55 },
-    defaultColor: '#DDD6CC',
+    defaultColor: '#D9A875',
     svgKind: 'wardrobe-hinged',
+    styleVariants: STYLE_VARIANTS_BY_SVG_KIND['wardrobe-hinged'],
   },
   {
     id: 'wardrobe-3door',
@@ -92,11 +234,13 @@ export const ROOM_PRESETS: CatalogPreset[] = [
     name: { vi: 'Tủ quần áo 3 cánh', en: '3-door wardrobe' },
     defaultWidth: 160,
     defaultDepth: 60,
+    defaultHeight: 205,
     minWidth: 120,
     minDepth: 45,
     clearance: { front: 55 },
-    defaultColor: '#D8D1C7',
+    defaultColor: '#7C5C48',
     svgKind: 'wardrobe-hinged',
+    styleVariants: STYLE_VARIANTS_BY_SVG_KIND['wardrobe-hinged'],
   },
   {
     id: 'wardrobe-sliding',
@@ -105,11 +249,13 @@ export const ROOM_PRESETS: CatalogPreset[] = [
     name: { vi: 'Tủ quần áo cánh lùa', en: 'Sliding wardrobe' },
     defaultWidth: 160,
     defaultDepth: 60,
+    defaultHeight: 205,
     minWidth: 100,
     minDepth: 50,
     clearance: { front: 20 },
-    defaultColor: '#D5DCE4',
+    defaultColor: '#F2E9DC',
     svgKind: 'wardrobe-sliding',
+    styleVariants: STYLE_VARIANTS_BY_SVG_KIND['wardrobe-sliding'],
   },
   {
     id: 'bookshelf',
@@ -118,11 +264,13 @@ export const ROOM_PRESETS: CatalogPreset[] = [
     name: { vi: 'Kệ sách', en: 'Bookshelf' },
     defaultWidth: 80,
     defaultDepth: 30,
+    defaultHeight: 165,
     minWidth: 40,
     minDepth: 20,
     clearance: { front: 35 },
-    defaultColor: '#DFD8CE',
+    defaultColor: '#D9A875',
     svgKind: 'bookshelf',
+    styleVariants: STYLE_VARIANTS_BY_SVG_KIND.bookshelf,
   },
   {
     id: 'shoe-cabinet',
@@ -131,11 +279,13 @@ export const ROOM_PRESETS: CatalogPreset[] = [
     name: { vi: 'Tủ giày', en: 'Shoe cabinet' },
     defaultWidth: 90,
     defaultDepth: 35,
+    defaultHeight: 95,
     minWidth: 50,
     minDepth: 25,
     clearance: { front: 45 },
-    defaultColor: '#DCD6CE',
+    defaultColor: '#D9A875',
     svgKind: 'shoe-cabinet',
+    styleVariants: STYLE_VARIANTS_BY_SVG_KIND['shoe-cabinet'],
   },
 
   // Work & Living
@@ -146,11 +296,13 @@ export const ROOM_PRESETS: CatalogPreset[] = [
     name: { vi: 'Bàn làm việc 1m2', en: 'Work desk 120×60' },
     defaultWidth: 120,
     defaultDepth: 60,
+    defaultHeight: 75,
     minWidth: 80,
     minDepth: 45,
     clearance: { front: 70 },
-    defaultColor: '#E2DDD4',
+    defaultColor: '#D9A875',
     svgKind: 'desk',
+    styleVariants: STYLE_VARIANTS_BY_SVG_KIND.desk,
   },
   {
     id: 'desk-140',
@@ -159,11 +311,13 @@ export const ROOM_PRESETS: CatalogPreset[] = [
     name: { vi: 'Bàn làm việc 1m4', en: 'Work desk 140×70' },
     defaultWidth: 140,
     defaultDepth: 70,
+    defaultHeight: 75,
     minWidth: 100,
     minDepth: 50,
     clearance: { front: 70 },
-    defaultColor: '#E2DDD4',
+    defaultColor: '#7C5C48',
     svgKind: 'desk',
+    styleVariants: STYLE_VARIANTS_BY_SVG_KIND.desk,
   },
   {
     id: 'ergo-chair',
@@ -172,10 +326,12 @@ export const ROOM_PRESETS: CatalogPreset[] = [
     name: { vi: 'Ghế công thái học', en: 'Ergonomic chair' },
     defaultWidth: 65,
     defaultDepth: 65,
+    defaultHeight: 92,
     minWidth: 45,
     minDepth: 45,
-    defaultColor: '#CBD5E1',
+    defaultColor: '#4A4E61',
     svgKind: 'chair',
+    styleVariants: STYLE_VARIANTS_BY_SVG_KIND.chair,
   },
   {
     id: 'sofa-3seat',
@@ -184,11 +340,13 @@ export const ROOM_PRESETS: CatalogPreset[] = [
     name: { vi: 'Sofa băng 3 chỗ', en: '3-seat sofa' },
     defaultWidth: 180,
     defaultDepth: 85,
+    defaultHeight: 82,
     minWidth: 120,
     minDepth: 70,
     clearance: { front: 45 },
-    defaultColor: '#D2DFDB',
+    defaultColor: '#8EA88E',
     svgKind: 'sofa',
+    styleVariants: STYLE_VARIANTS_BY_SVG_KIND.sofa,
   },
   {
     id: 'armchair',
@@ -197,11 +355,13 @@ export const ROOM_PRESETS: CatalogPreset[] = [
     name: { vi: 'Ghế đơn thư giãn', en: 'Armchair' },
     defaultWidth: 80,
     defaultDepth: 80,
+    defaultHeight: 80,
     minWidth: 60,
     minDepth: 60,
     clearance: { front: 40 },
-    defaultColor: '#D6E2DF',
+    defaultColor: '#D2856D',
     svgKind: 'armchair',
+    styleVariants: STYLE_VARIANTS_BY_SVG_KIND.armchair,
   },
   {
     id: 'coffee-table',
@@ -210,10 +370,12 @@ export const ROOM_PRESETS: CatalogPreset[] = [
     name: { vi: 'Bàn trà', en: 'Coffee table' },
     defaultWidth: 100,
     defaultDepth: 55,
+    defaultHeight: 42,
     minWidth: 50,
     minDepth: 40,
-    defaultColor: '#DDD8D0',
+    defaultColor: '#D9A875',
     svgKind: 'coffee-table',
+    styleVariants: STYLE_VARIANTS_BY_SVG_KIND['coffee-table'],
   },
   {
     id: 'tv-stand',
@@ -222,10 +384,12 @@ export const ROOM_PRESETS: CatalogPreset[] = [
     name: { vi: 'Kệ TV', en: 'TV stand' },
     defaultWidth: 140,
     defaultDepth: 40,
+    defaultHeight: 52,
     minWidth: 80,
     minDepth: 30,
-    defaultColor: '#D9D5CE',
+    defaultColor: '#7C5C48',
     svgKind: 'tv-stand',
+    styleVariants: STYLE_VARIANTS_BY_SVG_KIND['tv-stand'],
   },
   {
     id: 'dining-table-4',
@@ -234,11 +398,13 @@ export const ROOM_PRESETS: CatalogPreset[] = [
     name: { vi: 'Bàn ăn 4 chỗ', en: '4-seat dining table' },
     defaultWidth: 120,
     defaultDepth: 75,
+    defaultHeight: 75,
     minWidth: 80,
     minDepth: 60,
     clearance: { front: 60, back: 60 },
-    defaultColor: '#E0DAD0',
+    defaultColor: '#D9A875',
     svgKind: 'dining-table',
+    styleVariants: STYLE_VARIANTS_BY_SVG_KIND['dining-table'],
   },
 
   // Appliances & Decor
@@ -249,11 +415,13 @@ export const ROOM_PRESETS: CatalogPreset[] = [
     name: { vi: 'Tủ lạnh', en: 'Refrigerator' },
     defaultWidth: 60,
     defaultDepth: 65,
+    defaultHeight: 172,
     minWidth: 45,
     minDepth: 45,
     clearance: { front: 60 },
-    defaultColor: '#DCE3EC',
+    defaultColor: '#F2E9DC',
     svgKind: 'fridge',
+    styleVariants: STYLE_VARIANTS_BY_SVG_KIND.fridge,
   },
   {
     id: 'washer',
@@ -262,11 +430,13 @@ export const ROOM_PRESETS: CatalogPreset[] = [
     name: { vi: 'Máy giặt', en: 'Washing machine' },
     defaultWidth: 60,
     defaultDepth: 60,
+    defaultHeight: 85,
     minWidth: 50,
     minDepth: 50,
     clearance: { front: 60 },
-    defaultColor: '#DFE6EE',
+    defaultColor: '#F2E9DC',
     svgKind: 'washer',
+    styleVariants: STYLE_VARIANTS_BY_SVG_KIND.washer,
   },
   {
     id: 'plant',
@@ -275,10 +445,12 @@ export const ROOM_PRESETS: CatalogPreset[] = [
     name: { vi: 'Cây cảnh', en: 'Potted plant' },
     defaultWidth: 40,
     defaultDepth: 40,
+    defaultHeight: 115,
     minWidth: 25,
     minDepth: 25,
-    defaultColor: '#C9DFCF',
+    defaultColor: '#8EA88E',
     svgKind: 'plant',
+    styleVariants: STYLE_VARIANTS_BY_SVG_KIND.plant,
   },
   {
     id: 'rug-160x230',
@@ -287,10 +459,12 @@ export const ROOM_PRESETS: CatalogPreset[] = [
     name: { vi: 'Thảm trải sàn', en: 'Area rug' },
     defaultWidth: 160,
     defaultDepth: 230,
+    defaultHeight: 2,
     minWidth: 80,
     minDepth: 120,
-    defaultColor: '#E6EBF1',
+    defaultColor: '#E6B8B8',
     svgKind: 'rug',
+    styleVariants: STYLE_VARIANTS_BY_SVG_KIND.rug,
     nonBlocking: true,
   },
 ];

@@ -194,7 +194,7 @@ export function BudgetSummaryModal() {
           setActiveModal(null);
         }
       }}
-      className={`fixed inset-0 z-40 flex items-center justify-center bg-[#0F172A]/45 p-4 transition-opacity ui-ease ${
+      className={`fixed inset-0 z-40 flex items-center justify-center bg-[#121626]/55 p-4 transition-opacity ui-ease ${
         isOpen
           ? 'pointer-events-auto opacity-100'
           : 'pointer-events-none opacity-0'
@@ -227,7 +227,7 @@ export function BudgetSummaryModal() {
             type="button"
             onClick={() => setActiveModal(null)}
             aria-label={tr.common.close}
-            className="ui-press flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-muted hover:bg-surface hover:text-ink"
+            className="ui-press flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-muted hover:bg-surface hover:text-ink lg:h-8 lg:w-8"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -254,7 +254,7 @@ export function BudgetSummaryModal() {
               role="radio"
               aria-checked={currency === 'VND'}
               onClick={() => setCurrency('VND')}
-              className={`h-8 rounded-[var(--radius-inner)] px-3 text-[0.8125rem] font-medium transition-[background-color,color] ui-ease ${
+              className={`min-h-[44px] rounded-[var(--radius-inner)] px-3 text-[0.8125rem] font-medium transition-[background-color,color] ui-ease lg:min-h-0 lg:h-8 ${
                 currency === 'VND'
                   ? 'bg-panel text-ink shadow-[var(--shadow-sm)]'
                   : 'text-muted hover:text-ink'
@@ -267,7 +267,7 @@ export function BudgetSummaryModal() {
               role="radio"
               aria-checked={currency === 'USD'}
               onClick={() => setCurrency('USD')}
-              className={`h-8 rounded-[var(--radius-inner)] px-3 text-[0.8125rem] font-medium transition-[background-color,color] ui-ease ${
+              className={`min-h-[44px] rounded-[var(--radius-inner)] px-3 text-[0.8125rem] font-medium transition-[background-color,color] ui-ease lg:min-h-0 lg:h-8 ${
                 currency === 'USD'
                   ? 'bg-panel text-ink shadow-[var(--shadow-sm)]'
                   : 'text-muted hover:text-ink'
@@ -318,15 +318,15 @@ export function BudgetSummaryModal() {
                     <td className="whitespace-nowrap py-2.5 pr-3 font-mono text-[0.8125rem] tabular-nums text-muted">
                       {formatDimensions(row.width, row.depth, project.unit)}
                     </td>
-                    <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums text-ink">
+                    <td className="whitespace-nowrap py-2.5 pr-3 text-right font-mono tabular-nums text-ink">
                       {row.qty}
                     </td>
-                    <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums text-muted">
+                    <td className="whitespace-nowrap py-2.5 pr-3 text-right font-mono tabular-nums text-muted">
                       {row.unitPrice !== undefined
                         ? formatPrice(row.unitPrice, currency, locale)
                         : tr.budget.unpriced}
                     </td>
-                    <td className="whitespace-nowrap py-2.5 pr-3 text-right font-medium tabular-nums text-ink">
+                    <td className="whitespace-nowrap py-2.5 pr-3 text-right font-mono font-medium tabular-nums text-ink">
                       {row.subtotal !== undefined
                         ? formatPrice(row.subtotal, currency, locale)
                         : tr.budget.unpriced}
@@ -358,12 +358,12 @@ export function BudgetSummaryModal() {
           <div>
             <p className="text-[0.8125rem] text-muted">
               {tr.budget.totalLabel} ({tr.budget.pricedSummary}:{' '}
-              <span className="tabular-nums">
+              <span className="font-mono tabular-nums">
                 {pricedItemCount}/{totalItemCount}
               </span>
               )
             </p>
-            <p className="text-[1rem] font-semibold tabular-nums text-ink">
+            <p className="font-mono text-[1rem] font-semibold tabular-nums text-ink">
               {formatPrice(totalCost, currency, locale)}
             </p>
           </div>
@@ -373,7 +373,7 @@ export function BudgetSummaryModal() {
               type="button"
               disabled={rows.length === 0}
               onClick={handleCopyMarkdown}
-              className="ui-press inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-3 text-[0.8125rem] font-medium text-ink hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-45"
+              className="ui-press inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-3 text-[0.8125rem] font-medium text-ink hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-45 lg:min-h-0 lg:h-9"
             >
               <Copy className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{tr.budget.copyMarkdown}</span>
@@ -383,7 +383,7 @@ export function BudgetSummaryModal() {
               type="button"
               disabled={rows.length === 0}
               onClick={handleCopyCsv}
-              className="ui-press inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-3 text-[0.8125rem] font-medium text-ink hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-45"
+              className="ui-press inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-3 text-[0.8125rem] font-medium text-ink hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-45 lg:min-h-0 lg:h-9"
             >
               <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{tr.budget.copyCsv}</span>

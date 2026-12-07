@@ -16,17 +16,19 @@ import {
   SlidersHorizontal,
   SquareSplitHorizontal,
   Sun,
+  Sunset,
   Trash2,
   Undo2,
   X,
 } from 'lucide-react';
-import { CatalogContent } from '@/components/CatalogSidebar';
-import { InspectorContent } from '@/components/InspectorPanel';
-import type { SpatialIssue } from '@/lib/geometry/types';
+import { CatalogDrawerContent } from '@/components/CatalogDrawer';
+import { QuickSwapContent } from '@/components/QuickSwapDock';
+import type { LightingMood, SpatialIssue } from '@/lib/geometry/types';
 import { getTranslations } from '@/lib/i18n';
 import { encodeProjectToHash } from '@/lib/share';
 import { formatDimensions, formatLength } from '@/lib/units';
 import {
+  DEFAULT_ROOM_STYLE,
   MAX_VARIANTS,
   getActiveVariant,
   useLayoutStore,
@@ -40,27 +42,34 @@ export interface MobileInspectorSheetProps {
 
 type SheetTab = 'catalog' | 'inspector' | 'menu';
 
+const LIGHTING_MOODS: LightingMood[] = ['morning', 'afternoon', 'night'];
+
 function MobileMenuContent({ onClose }: { onClose: () => void }) {
   const project = useLayoutStore((s) => s.project);
   const canUndo = useLayoutStore((s) => s.past.length > 0);
   const canRedo = useLayoutStore((s) => s.future.length > 0);
   const setProjectName = useLayoutStore((s) => s.setProjectName);
   const setUnit = useLayoutStore((s) => s.setUnit);
+  const updateRoomStyle = useLayoutStore((s) => s.updateRoomStyle);
   const switchVariant = useLayoutStore((s) => s.switchVariant);
-  const duplicateActiveVariant = useLayoutStore((s) => s.duplicateActiveVariant);
+  const duplicateActiveVariant = useLayoutStore(
+    (s) => s.duplicateActiveVariant,
+  );
   const deleteVariant = useLayoutStore((s) => s.deleteVariant);
   const undo = useLayoutStore((s) => s.undo);
   const redo = useLayoutStore((s) => s.redo);
 
   const locale = useUiStore((s) => s.locale);
-  const theme = useUiStore((s) => s.theme);
   const setLocale = useUiStore((s) => s.setLocale);
-  const setTheme = useUiStore((s) => s.setTheme);
   const setActiveModal = useUiStore((s) => s.setActiveModal);
   const clearSelection = useUiStore((s) => s.clearSelection);
   const showToast = useUiStore((s) => s.showToast);
 
   const tr = getTranslations(locale);
+  const activeVariant = useMemo(() => getActiveVariant({ project }), [project]);
+  const activeMood: LightingMood =
+    activeVariant.roomStyle?.lightingMood ?? DEFAULT_ROOM_STYLE.lightingMood;
+
   const [nameDraft, setNameDraft] = useState(project.name);
 
   useEffect(() => {
@@ -149,6 +158,41 @@ function MobileMenuContent({ onClose }: { onClose: () => void }) {
         />
       </section>
 
+      {/* 3-Mood Lighting Switcher */}
+      <section className="space-y-2 border-t border-border-subtle pt-4">
+        <h3 className="text-[0.8125rem] font-semibold text-muted">
+          {tr.scene3d.lightingMoodLabel}
+        </h3>
+        <div
+          role="radiogroup"
+          aria-label={tr.scene3d.lightingMoodLabel}
+          className="grid grid-cols-3 gap-0.5 rounded-[var(--radius-control)] border border-border-subtle bg-surface p-0.5"
+        >
+          {LIGHTING_MOODS.map((mood) => {
+            const selected = activeMood === mood;
+            const MoodIcon =
+              mood === 'morning' ? Sun : mood === 'afternoon' ? Sunset : Moon;
+            return (
+              <button
+                key={mood}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => updateRoomStyle({ lightingMood: mood })}
+                className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-[var(--radius-inner)] px-2 text-[0.8125rem] font-medium transition-[background-color,color] ui-ease ${
+                  selected
+                    ? 'bg-panel text-accent shadow-[var(--shadow-sm)]'
+                    : 'text-muted hover:text-ink'
+                }`}
+              >
+                <MoodIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{tr.scene3d.lightingMoods[mood]}</span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
       {/* Layout Variants */}
       <section className="space-y-2 border-t border-border-subtle pt-4">
         <div className="flex items-center justify-between gap-2">
@@ -159,7 +203,7 @@ function MobileMenuContent({ onClose }: { onClose: () => void }) {
             type="button"
             onClick={handleDuplicateVariant}
             disabled={atMaxVariants}
-            className="ui-press inline-flex min-h-[36px] items-center gap-1 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-2.5 text-[0.8125rem] font-medium text-ink hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-45"
+            className="ui-press inline-flex min-h-[44px] items-center gap-1 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-3 text-[0.8125rem] font-medium text-ink hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-45"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{tr.common.duplicate}</span>
@@ -187,7 +231,7 @@ function MobileMenuContent({ onClose }: { onClose: () => void }) {
                     }
                   }}
                   aria-pressed={isActive}
-                  className={`flex min-h-[36px] min-w-0 flex-1 items-center justify-between gap-2 px-1.5 text-left text-[0.875rem] font-medium ${
+                  className={`flex min-h-[40px] min-w-0 flex-1 items-center justify-between gap-2 px-1.5 text-left text-[0.875rem] font-medium ${
                     isActive ? 'text-accent' : 'text-ink'
                   }`}
                 >
@@ -202,7 +246,7 @@ function MobileMenuContent({ onClose }: { onClose: () => void }) {
                     type="button"
                     onClick={() => handleDeleteVariant(variant.id)}
                     aria-label={`${tr.topBar.deleteVariant} ${variant.label}`}
-                    className="ui-press flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-inner)] text-muted hover:bg-status-error-soft hover:text-status-error-text"
+                    className="ui-press flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-inner)] text-muted hover:bg-status-error-soft hover:text-status-error-text"
                   >
                     <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -224,7 +268,7 @@ function MobileMenuContent({ onClose }: { onClose: () => void }) {
             type="button"
             onClick={undo}
             disabled={!canUndo}
-            className="ui-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-3 text-[0.875rem] font-medium text-ink hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40"
+            className="ui-press inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-2.5 text-[0.8125rem] font-medium leading-snug text-ink hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Undo2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{tr.topBar.undo}</span>
@@ -234,7 +278,7 @@ function MobileMenuContent({ onClose }: { onClose: () => void }) {
             type="button"
             onClick={redo}
             disabled={!canRedo}
-            className="ui-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-3 text-[0.875rem] font-medium text-ink hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40"
+            className="ui-press inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-2.5 text-[0.8125rem] font-medium leading-snug text-ink hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Redo2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{tr.topBar.redo}</span>
@@ -246,10 +290,13 @@ function MobileMenuContent({ onClose }: { onClose: () => void }) {
               onClose();
               setActiveModal('templates');
             }}
-            className="ui-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-3 text-[0.875rem] font-medium text-ink hover:bg-surface-hover"
+            className="ui-press inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-2.5 text-[0.8125rem] font-medium leading-snug text-ink hover:bg-surface-hover"
           >
-            <LayoutGrid className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
-            <span className="truncate">{tr.topBar.templates}</span>
+            <LayoutGrid
+              className="h-4 w-4 shrink-0 text-muted"
+              aria-hidden="true"
+            />
+            <span>{tr.topBar.templates}</span>
           </button>
 
           <button
@@ -258,10 +305,13 @@ function MobileMenuContent({ onClose }: { onClose: () => void }) {
               onClose();
               setActiveModal('room-config');
             }}
-            className="ui-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-3 text-[0.875rem] font-medium text-ink hover:bg-surface-hover"
+            className="ui-press inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-2.5 text-[0.8125rem] font-medium leading-snug text-ink hover:bg-surface-hover"
           >
-            <Ruler className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
-            <span className="truncate">{tr.topBar.roomConfig}</span>
+            <Ruler
+              className="h-4 w-4 shrink-0 text-muted"
+              aria-hidden="true"
+            />
+            <span>{tr.topBar.roomConfig}</span>
           </button>
 
           <button
@@ -270,24 +320,30 @@ function MobileMenuContent({ onClose }: { onClose: () => void }) {
               onClose();
               setActiveModal('budget');
             }}
-            className="ui-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-3 text-[0.875rem] font-medium text-ink hover:bg-surface-hover"
+            className="ui-press inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-2.5 text-[0.8125rem] font-medium leading-snug text-ink hover:bg-surface-hover"
           >
-            <Receipt className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
-            <span className="truncate">{tr.topBar.budget}</span>
+            <Receipt
+              className="h-4 w-4 shrink-0 text-muted"
+              aria-hidden="true"
+            />
+            <span>{tr.topBar.budget}</span>
           </button>
 
           <button
             type="button"
             onClick={handleShare}
-            className="ui-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-3 text-[0.875rem] font-medium text-ink hover:bg-surface-hover"
+            className="ui-press inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-2.5 text-[0.8125rem] font-medium leading-snug text-ink hover:bg-surface-hover"
           >
-            <Share2 className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
-            <span className="truncate">{tr.topBar.share}</span>
+            <Share2
+              className="h-4 w-4 shrink-0 text-muted"
+              aria-hidden="true"
+            />
+            <span>{tr.topBar.share}</span>
           </button>
         </div>
       </section>
 
-      {/* Preferences: Units, Language, Theme */}
+      {/* Preferences: Units & Language */}
       <section className="space-y-3 border-t border-border-subtle pt-4">
         <h3 className="text-[0.8125rem] font-semibold text-muted">
           {tr.mobile.preferencesSection}
@@ -308,7 +364,7 @@ function MobileMenuContent({ onClose }: { onClose: () => void }) {
                 role="radio"
                 aria-checked={project.unit === 'metric'}
                 onClick={() => setUnit('metric')}
-                className={`min-h-[40px] rounded-[var(--radius-inner)] text-[0.875rem] font-medium transition-[background-color,color] ui-ease ${
+                className={`min-h-[44px] rounded-[var(--radius-inner)] text-[0.875rem] font-medium transition-[background-color,color] ui-ease ${
                   project.unit === 'metric'
                     ? 'bg-panel text-ink shadow-[var(--shadow-sm)]'
                     : 'text-muted hover:text-ink'
@@ -321,7 +377,7 @@ function MobileMenuContent({ onClose }: { onClose: () => void }) {
                 role="radio"
                 aria-checked={project.unit === 'imperial'}
                 onClick={() => setUnit('imperial')}
-                className={`min-h-[40px] rounded-[var(--radius-inner)] text-[0.875rem] font-medium transition-[background-color,color] ui-ease ${
+                className={`min-h-[44px] rounded-[var(--radius-inner)] text-[0.875rem] font-medium transition-[background-color,color] ui-ease ${
                   project.unit === 'imperial'
                     ? 'bg-panel text-ink shadow-[var(--shadow-sm)]'
                     : 'text-muted hover:text-ink'
@@ -346,7 +402,7 @@ function MobileMenuContent({ onClose }: { onClose: () => void }) {
                 role="radio"
                 aria-checked={locale === 'vi'}
                 onClick={() => setLocale('vi')}
-                className={`min-h-[40px] rounded-[var(--radius-inner)] text-[0.875rem] font-medium transition-[background-color,color] ui-ease ${
+                className={`min-h-[44px] rounded-[var(--radius-inner)] text-[0.875rem] font-medium transition-[background-color,color] ui-ease ${
                   locale === 'vi'
                     ? 'bg-panel text-ink shadow-[var(--shadow-sm)]'
                     : 'text-muted hover:text-ink'
@@ -359,7 +415,7 @@ function MobileMenuContent({ onClose }: { onClose: () => void }) {
                 role="radio"
                 aria-checked={locale === 'en'}
                 onClick={() => setLocale('en')}
-                className={`min-h-[40px] rounded-[var(--radius-inner)] text-[0.875rem] font-medium transition-[background-color,color] ui-ease ${
+                className={`min-h-[44px] rounded-[var(--radius-inner)] text-[0.875rem] font-medium transition-[background-color,color] ui-ease ${
                   locale === 'en'
                     ? 'bg-panel text-ink shadow-[var(--shadow-sm)]'
                     : 'text-muted hover:text-ink'
@@ -368,46 +424,6 @@ function MobileMenuContent({ onClose }: { onClose: () => void }) {
                 EN
               </button>
             </div>
-          </div>
-        </div>
-
-        <div>
-          <span className="mb-1.5 block text-[0.8125rem] font-medium text-muted">
-            {tr.topBar.themeToggle}
-          </span>
-          <div
-            role="radiogroup"
-            aria-label={tr.topBar.themeToggle}
-            className="grid grid-cols-2 rounded-[var(--radius-control)] border border-border-subtle bg-surface p-0.5"
-          >
-            <button
-              type="button"
-              role="radio"
-              aria-checked={theme === 'light'}
-              onClick={() => setTheme('light')}
-              className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-inner)] text-[0.875rem] font-medium transition-[background-color,color] ui-ease ${
-                theme === 'light'
-                  ? 'bg-panel text-ink shadow-[var(--shadow-sm)]'
-                  : 'text-muted hover:text-ink'
-              }`}
-            >
-              <Sun className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{tr.topBar.themeLight}</span>
-            </button>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={theme === 'dark'}
-              onClick={() => setTheme('dark')}
-              className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-inner)] text-[0.875rem] font-medium transition-[background-color,color] ui-ease ${
-                theme === 'dark'
-                  ? 'bg-panel text-ink shadow-[var(--shadow-sm)]'
-                  : 'text-muted hover:text-ink'
-              }`}
-            >
-              <Moon className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{tr.topBar.themeDark}</span>
-            </button>
           </div>
         </div>
       </section>
@@ -486,11 +502,11 @@ export function MobileInspectorSheet({
 
   return (
     <div className="lg:hidden">
-      {/* Compact floating selection bar above CanvasControls when sheet is closed */}
+      {/* Compact floating selection pill above SceneControlsHUD when sheet is closed */}
       <div
         aria-hidden={!showSelectionBar}
         inert={!showSelectionBar || undefined}
-        className={`pointer-events-none fixed inset-x-3 bottom-[68px] z-30 flex justify-center transition-[opacity,transform] ui-ease ${
+        className={`pointer-events-none fixed inset-x-3 bottom-[82px] z-30 flex justify-center transition-[opacity,transform] ui-ease ${
           showSelectionBar
             ? 'translate-y-0 opacity-100'
             : 'translate-y-2 opacity-0'
@@ -543,7 +559,10 @@ export function MobileInspectorSheet({
               onClick={() => setMobileSheet('inspector')}
               className="ui-press inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-control)] bg-accent-soft px-3 text-[0.875rem] font-semibold text-accent hover:opacity-90"
             >
-              <SlidersHorizontal className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <SlidersHorizontal
+                className="h-4 w-4 shrink-0"
+                aria-hidden="true"
+              />
               <span>{tr.common.edit}</span>
             </button>
 
@@ -565,7 +584,7 @@ export function MobileInspectorSheet({
         inert={!isSheetOpen || undefined}
         onClick={() => setMobileSheet(null)}
         style={{ transitionDuration: '300ms' }}
-        className={`fixed inset-0 z-40 bg-[#0F172A]/45 transition-opacity ui-ease ${
+        className={`fixed inset-0 z-40 bg-[#121626]/55 transition-opacity ui-ease ${
           isSheetOpen
             ? 'pointer-events-auto opacity-100'
             : 'pointer-events-none opacity-0'
@@ -610,7 +629,10 @@ export function MobileInspectorSheet({
                     : 'text-muted hover:text-ink'
                 }`}
               >
-                <Package className="hidden h-4 w-4 shrink-0 sm:block" aria-hidden="true" />
+                <Package
+                  className="hidden h-4 w-4 shrink-0 sm:block"
+                  aria-hidden="true"
+                />
                 <span className="truncate">{tr.mobile.catalogTab}</span>
               </button>
 
@@ -643,7 +665,10 @@ export function MobileInspectorSheet({
                     : 'text-muted hover:text-ink'
                 }`}
               >
-                <Menu className="hidden h-4 w-4 shrink-0 sm:block" aria-hidden="true" />
+                <Menu
+                  className="hidden h-4 w-4 shrink-0 sm:block"
+                  aria-hidden="true"
+                />
                 <span className="truncate">{tr.mobile.menuTab}</span>
               </button>
             </div>
@@ -659,12 +684,12 @@ export function MobileInspectorSheet({
           </div>
         </div>
 
-        {/* Sheet Body reusing CatalogContent, InspectorContent & MobileMenuContent */}
+        {/* Sheet Body reusing CatalogDrawerContent, QuickSwapContent & MobileMenuContent */}
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {activeTab === 'catalog' ? (
-            <CatalogContent onAfterAdd={() => setMobileSheet(null)} />
+            <CatalogDrawerContent onAfterAdd={() => setMobileSheet(null)} />
           ) : activeTab === 'inspector' ? (
-            <InspectorContent
+            <QuickSwapContent
               issues={issues}
               onJumpToIssue={onJumpToIssue}
               onCloseMobile={() => setMobileSheet(null)}

@@ -1,16 +1,17 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Info, Loader2, X } from 'lucide-react';
 import { BudgetSummaryModal } from '@/components/BudgetSummaryModal';
-import { CatalogSidebar } from '@/components/CatalogSidebar';
+import { CatalogDrawer } from '@/components/CatalogDrawer';
 import { ExportModal } from '@/components/ExportModal';
-import { InspectorPanel } from '@/components/InspectorPanel';
 import { MobileInspectorSheet } from '@/components/MobileInspectorSheet';
+import { QuickSwapDock } from '@/components/QuickSwapDock';
 import { RoomConfigModal } from '@/components/RoomConfigModal';
 import { TemplatePickerModal } from '@/components/TemplatePickerModal';
 import { TopBar } from '@/components/TopBar';
-import { FloorCanvas } from '@/components/canvas/FloorCanvas';
+import type { Room3DSceneHandle } from '@/components/scene/Room3DScene';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import { analyzeSpatialIssues } from '@/lib/geometry';
 import type { SpatialIssue } from '@/lib/geometry/types';
@@ -21,6 +22,7 @@ import {
   createProjectFromTemplate,
 } from '@/lib/templates';
 import {
+  DEFAULT_ROOM_STYLE,
   getActiveVariant,
   loadPersistedProject,
   useLayoutStore,
@@ -28,6 +30,35 @@ import {
 import { useUiStore } from '@/store/useUiStore';
 
 const TOAST_AUTO_DISMISS_MS = 2800;
+
+function SceneLoadingFallback() {
+  const locale = useUiStore((s) => s.locale);
+  const tr = getTranslations(locale);
+
+  return (
+    <div className="flex h-full w-full flex-col items-center justify-center bg-canvas px-6 text-center">
+      <div className="flex items-center gap-2.5 rounded-[var(--radius-panel)] border border-border-subtle bg-panel px-5 py-3.5 shadow-[var(--shadow-panel)]">
+        <Loader2
+          className="h-4 w-4 animate-spin text-accent"
+          aria-hidden="true"
+        />
+        <div className="text-left">
+          <p className="text-[0.875rem] font-semibold text-ink">
+            {tr.scene3d.loadingTitle}
+          </p>
+          <p className="text-[0.8125rem] text-muted">
+            {tr.scene3d.loadingHint}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const Room3DScene = dynamic(() => import('@/components/scene/Room3DScene'), {
+  ssr: false,
+  loading: () => <SceneLoadingFallback />,
+});
 
 function ToastBanner() {
   const toast = useUiStore((s) => s.toast);
@@ -43,58 +74,53 @@ function ToastBanner() {
     return () => window.clearTimeout(timer);
   }, [toast, clearToast]);
 
-  const isVisible = toast !== null;
   const kind = toast?.kind ?? 'info';
 
   return (
     <div
       aria-live="polite"
       aria-atomic="true"
-      className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-4"
+      className="pointer-events-none fixed inset-x-0 bottom-[142px] z-50 flex justify-center px-4 lg:bottom-20"
     >
-      <div
-        role="status"
-        className={`flex max-w-md items-center gap-2.5 rounded-[var(--radius-panel)] border bg-panel px-3.5 py-2.5 shadow-[var(--shadow-panel)] transition-[opacity,transform] ui-ease ${
-          isVisible
-            ? 'pointer-events-auto translate-y-0 opacity-100'
-            : 'pointer-events-none translate-y-2 opacity-0'
-        } ${
-          kind === 'success'
-            ? 'border-status-success/40'
-            : kind === 'error'
-              ? 'border-status-error/50'
-              : 'border-border-subtle'
-        }`}
-      >
-        {kind === 'success' ? (
-          <CheckCircle2
-            className="h-4 w-4 shrink-0 text-status-success"
-            aria-hidden="true"
-          />
-        ) : kind === 'error' ? (
-          <AlertCircle
-            className="h-4 w-4 shrink-0 text-status-error-text"
-            aria-hidden="true"
-          />
-        ) : (
-          <Info className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-        )}
+      {toast && (
+        <div
+          role="status"
+          className={`pointer-events-auto flex max-w-md items-center gap-2.5 rounded-[var(--radius-panel)] border bg-panel px-3.5 py-2.5 shadow-[var(--shadow-panel)] transition-[opacity,transform] ui-ease ${
+            kind === 'success'
+              ? 'border-status-success/40'
+              : kind === 'error'
+                ? 'border-status-error/50'
+                : 'border-border-subtle'
+          }`}
+        >
+          {kind === 'success' ? (
+            <CheckCircle2
+              className="h-4 w-4 shrink-0 text-status-success"
+              aria-hidden="true"
+            />
+          ) : kind === 'error' ? (
+            <AlertCircle
+              className="h-4 w-4 shrink-0 text-status-error-text"
+              aria-hidden="true"
+            />
+          ) : (
+            <Info className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+          )}
 
-        <span className="text-[0.875rem] font-medium text-ink">
-          {toast?.message ?? ''}
-        </span>
+          <span className="text-[0.875rem] font-medium text-ink">
+            {toast.message}
+          </span>
 
-        {isVisible && (
           <button
             type="button"
             onClick={() => clearToast(toast.id)}
             aria-label={tr.common.close}
-            className="ui-press ml-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius-inner)] text-muted hover:bg-surface hover:text-ink"
+            className="ui-press -my-2 -mr-2 ml-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-inner)] text-muted hover:bg-surface hover:text-ink lg:my-0 lg:mr-0 lg:h-6 lg:w-6"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -103,9 +129,13 @@ export default function HomePage() {
   useKeyboardShortcuts();
 
   const project = useLayoutStore((s) => s.project);
+  const hydrated = useLayoutStore((s) => s.hydrated);
   const locale = useUiStore((s) => s.locale);
+  const syncThemeFromLightingMood = useUiStore(
+    (s) => s.syncThemeFromLightingMood,
+  );
 
-  const canvasSvgRef = useRef<SVGSVGElement | null>(null);
+  const sceneHandleRef = useRef<Room3DSceneHandle | null>(null);
 
   // Client-only initial hydration (URL hash -> localStorage -> default template)
   useEffect(() => {
@@ -122,29 +152,38 @@ export default function HomePage() {
       if (decoded) {
         layout.loadProject(decoded, { resetHistory: true, markHydrated: true });
         ui.clearSelection();
-        ui.requestFitToScreen();
+        ui.requestCameraReset();
         ui.showToast(tr.toasts.hashLoaded, 'success');
       } else {
         const fallback =
           loadPersistedProject() ??
           createProjectFromTemplate(DEFAULT_TEMPLATE_ID, currentLocale);
-        layout.loadProject(fallback, { resetHistory: true, markHydrated: true });
+        layout.loadProject(fallback, {
+          resetHistory: true,
+          markHydrated: true,
+        });
         ui.clearSelection();
-        ui.requestFitToScreen();
+        ui.requestCameraReset();
         ui.showToast(tr.toasts.hashInvalid, 'error');
       }
     } else {
       const persisted = loadPersistedProject();
       if (persisted) {
-        layout.loadProject(persisted, { resetHistory: true, markHydrated: true });
+        layout.loadProject(persisted, {
+          resetHistory: true,
+          markHydrated: true,
+        });
       } else {
         const starter = createProjectFromTemplate(
           DEFAULT_TEMPLATE_ID,
           currentLocale,
         );
-        layout.loadProject(starter, { resetHistory: true, markHydrated: true });
+        layout.loadProject(starter, {
+          resetHistory: true,
+          markHydrated: true,
+        });
       }
-      ui.requestFitToScreen();
+      ui.requestCameraReset();
     }
 
     const handleHashChange = () => {
@@ -158,7 +197,7 @@ export default function HomePage() {
           .getState()
           .loadProject(decoded, { resetHistory: true, markHydrated: true });
         latestUi.clearSelection();
-        latestUi.requestFitToScreen();
+        latestUi.requestCameraReset();
         latestUi.showToast(latestTr.toasts.hashLoaded, 'success');
       } else {
         latestUi.showToast(latestTr.toasts.hashInvalid, 'error');
@@ -175,6 +214,14 @@ export default function HomePage() {
   }, [locale]);
 
   const activeVariant = useMemo(() => getActiveVariant({ project }), [project]);
+  const activeLightingMood =
+    activeVariant.roomStyle?.lightingMood ?? DEFAULT_ROOM_STYLE.lightingMood;
+
+  // Keep HUD Daylight / Twilight theme synchronized with active 3D lighting mood
+  useEffect(() => {
+    if (!hydrated) return;
+    syncThemeFromLightingMood(activeLightingMood);
+  }, [hydrated, activeLightingMood, syncThemeFromLightingMood]);
 
   const issues = useMemo(
     () => analyzeSpatialIssues(activeVariant, project.mode),
@@ -191,28 +238,32 @@ export default function HomePage() {
     }
   }, []);
 
+  const captureCanvasDataUrl = useCallback(
+    () => sceneHandleRef.current?.captureCanvasDataUrl() ?? null,
+    [],
+  );
+
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-canvas text-ink">
+    <div className="relative h-dvh w-screen overflow-hidden bg-canvas text-ink">
+      {/* 100% Full-Viewport 3D Anime Stage */}
+      <main className="absolute inset-0 h-full w-full">
+        <Room3DScene
+          issues={issues}
+          sceneHandleRef={sceneHandleRef}
+          onJumpToIssue={handleJumpToIssue}
+        />
+      </main>
+
+      {/* Floating Anime Studio HUD Overlays */}
       <TopBar />
+      <CatalogDrawer />
+      <QuickSwapDock issues={issues} onJumpToIssue={handleJumpToIssue} />
 
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        <CatalogSidebar />
-
-        <main className="relative flex min-w-0 flex-1 overflow-hidden bg-canvas">
-          <FloorCanvas
-            issues={issues}
-            svgRef={canvasSvgRef}
-            onJumpToIssue={handleJumpToIssue}
-          />
-        </main>
-
-        <InspectorPanel issues={issues} onJumpToIssue={handleJumpToIssue} />
-      </div>
-
+      {/* Modals, Mobile Bottom Sheet & Toast */}
       <RoomConfigModal />
       <BudgetSummaryModal />
       <TemplatePickerModal />
-      <ExportModal issues={issues} />
+      <ExportModal captureCanvasDataUrl={captureCanvasDataUrl} />
       <MobileInspectorSheet
         issues={issues}
         onJumpToIssue={handleJumpToIssue}

@@ -1,0 +1,643 @@
+'use client';
+
+import React, {
+  Component,
+  type DragEvent,
+  type ErrorInfo,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import * as THREE from 'three';
+import { Canvas, useFrame, type ThreeEvent } from '@react-three/fiber';
+import { AlertTriangle } from 'lucide-react';
+import {
+  createPlacedItemFromPreset,
+  getPresetById,
+} from '@/lib/catalog';
+import {
+  computeSnappedPosition,
+  getItemCenter,
+  getOpeningGeometry,
+  getWallSegments,
+  type SnapGuideLine,
+} from '@/lib/geometry';
+import type {
+  LightingMood,
+  PlacedItem,
+  SpatialIssue,
+  WallOpening,
+} from '@/lib/geometry/types';
+import { getTranslations } from '@/lib/i18n';
+import {
+  DEFAULT_ROOM_STYLE,
+  getActiveVariant,
+  useLayoutStore,
+} from '@/store/useLayoutStore';
+import { useUiStore } from '@/store/useUiStore';
+import { AnimeFurnitureMesh } from './AnimeFurnitureMesh';
+import { AnimeLighting } from './AnimeLighting';
+import { AnimeRoomShell, createRoomCoordSystem } from './AnimeRoomShell';
+import { CameraRig, type CameraFocusTarget } from './CameraRig';
+import {
+  type ActiveDrag3D,
+  DragController3D,
+  intersectFloorPlane,
+} from './DragController3D';
+import { SceneControlsHUD } from './SceneControlsHUD';
+
+export interface Room3DSceneHandle {
+  captureCanvasDataUrl: () => string | null;
+}
+
+export interface Room3DSceneProps {
+  issues: SpatialIssue[];
+  sceneHandleRef?: React.RefObject<Room3DSceneHandle | null>;
+  onJumpToIssue?: (issue: SpatialIssue) => void;
+}
+
+const PRESET_DRAG_MIME = 'application/x-room-preset';
+const DRAG_LIFT_METERS = 0.02;
+
+// ---------------------------------------------------------------------------
+// Graceful WebGL Error Boundary & Capability Probe
+// ---------------------------------------------------------------------------
+
+interface WebGLErrorBoundaryProps {
+  title: string;
+  hint: string;
+  children: ReactNode;
+}
+
+interface WebGLErrorBoundaryState {
+  hasError: boolean;
+}
+
+class WebGLErrorBoundary extends Component<
+  WebGLErrorBoundaryProps,
+  WebGLErrorBoundaryState
+> {
+  constructor(props: WebGLErrorBoundaryProps) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError(): WebGLErrorBoundaryState {
+    return { hasError: true };
+  }
+
+  componentDidCatch(_error: Error, _info: ErrorInfo): void {
+    void _error;
+    void _info;
+  }
+
+  render(): ReactNode {
+    if (this.state.hasError) {
+      return (
+        <WebGLFallbackPanel title={this.props.title} hint={this.props.hint} />
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function WebGLFallbackPanel({ title, hint }: { title: string; hint: string }) {
+  return (
+    <div className="flex h-full w-full items-center justify-center bg-canvas p-6">
+      <div className="hud-surface flex max-w-md flex-col items-center gap-3 rounded-[var(--radius-panel)] p-6 text-center">
+        <div className="flex h-11 w-11 items-center justify-center rounded-full bg-status-warning-soft text-status-warning-text">
+          <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+        </div>
+        <h2 className="text-[1rem] font-semibold text-ink">{title}</h2>
+        <p className="text-[0.875rem] leading-relaxed text-muted">{hint}</p>
+      </div>
+    </div>
+  );
+}
+
+function detectWebGLSupport(): boolean {
+  if (typeof document === 'undefined') return true;
+  try {
+    const canvas = document.createElement('canvas');
+    const gl =
+      canvas.getContext('webgl2') ||
+      canvas.getContext('webgl') ||
+      canvas.getContext('experimental-webgl');
+    return gl !== null;
+  } catch {
+    return false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Individual Interactive 3D Furniture Item Wrapper (with tactile drag lift)
+// ---------------------------------------------------------------------------
+
+interface InteractiveFurnitureNodeProps {
+  item: PlacedItem;
+  svgKind: string;
+  worldX: number;
+  worldZ: number;
+  rotationY: number;
+  lightingMood: LightingMood;
+  isSelected: boolean;
+  isDraggingThis: boolean;
+  issueSeverity: 'error' | 'warning' | null;
+  onPointerDown: (item: PlacedItem, e: ThreeEvent<PointerEvent>) => void;
+  onHoverChange: (hoveringDraggable: boolean) => void;
+}
+
+function InteractiveFurnitureNode({
+  item,
+  svgKind,
+  worldX,
+  worldZ,
+  rotationY,
+  lightingMood,
+  isSelected,
+  isDraggingThis,
+  issueSeverity,
+  onPointerDown,
+  onHoverChange,
+}: InteractiveFurnitureNodeProps) {
+  const liftGroupRef = useRef<THREE.Group | null>(null);
+  const currentLiftRef = useRef(0);
+
+  useFrame((_, delta) => {
+    const group = liftGroupRef.current;
+    if (!group) return;
+    const targetLift = isDraggingThis ? DRAG_LIFT_METERS : 0;
+    const diff = targetLift - currentLiftRef.current;
+    if (Math.abs(diff) < 0.0004) {
+      if (currentLiftRef.current !== targetLift) {
+        currentLiftRef.current = targetLift;
+        group.position.y = targetLift;
+      }
+      return;
+    }
+    const alpha = 1 - Math.exp(-Math.min(delta, 0.1) * 16);
+    currentLiftRef.current += diff * alpha;
+    group.position.y = currentLiftRef.current;
+  });
+
+  return (
+    <group
+      position={[worldX, 0, worldZ]}
+      rotation={[0, rotationY, 0]}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.stopPropagation();
+        onPointerDown(item, e);
+      }}
+      onPointerOver={(e) => {
+        e.stopPropagation();
+        onHoverChange(!item.locked);
+      }}
+      onPointerOut={(e) => {
+        e.stopPropagation();
+        onHoverChange(false);
+      }}
+    >
+      <group ref={liftGroupRef}>
+        <AnimeFurnitureMesh
+          item={item}
+          svgKind={svgKind}
+          lightingMood={lightingMood}
+          isSelected={isSelected}
+          issueSeverity={issueSeverity}
+        />
+      </group>
+    </group>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Main Room3DScene Component
+// ---------------------------------------------------------------------------
+
+export function Room3DScene({
+  issues,
+  sceneHandleRef,
+  onJumpToIssue,
+}: Room3DSceneProps) {
+  const project = useLayoutStore((s) => s.project);
+  const activeVariant = useMemo(() => getActiveVariant({ project }), [project]);
+  const roomStyle = activeVariant.roomStyle ?? DEFAULT_ROOM_STYLE;
+
+  const locale = useUiStore((s) => s.locale);
+  const selectedItemId = useUiStore((s) => s.selectedItemId);
+  const selectedOpeningId = useUiStore((s) => s.selectedOpeningId);
+  const showGrid = useUiStore((s) => s.showGrid);
+  const showIssues = useUiStore((s) => s.showIssues);
+  const showClearance = useUiStore((s) => s.showClearance);
+  const cameraPreset = useUiStore((s) => s.cameraPreset);
+  const cameraResetCount = useUiStore((s) => s.cameraResetCount);
+  const isDragging3D = useUiStore((s) => s.isDragging3D);
+
+  const tr = getTranslations(locale);
+  const coord = useMemo(
+    () => createRoomCoordSystem(activeVariant.boundary),
+    [activeVariant.boundary]
+  );
+
+  // Keep HUD daylight/night theme synchronized with the active room lighting mood
+  useEffect(() => {
+    useUiStore.getState().syncThemeFromLightingMood(roomStyle.lightingMood);
+  }, [roomStyle.lightingMood]);
+
+  // WebGL support detection (safe for SSR)
+  const [webglAvailable, setWebglAvailable] = useState(true);
+  useEffect(() => {
+    setWebglAvailable(detectWebGLSupport());
+  }, []);
+
+  // Three.js renderer / camera / scene refs for snapshot capture & HTML5 drag-drop raycasting
+  const glRef = useRef<THREE.WebGLRenderer | null>(null);
+  const cameraRef = useRef<THREE.Camera | null>(null);
+  const sceneRef = useRef<THREE.Scene | null>(null);
+
+  // Expose captureCanvasDataUrl handle to parent / ExportModal
+  useEffect(() => {
+    if (!sceneHandleRef) return;
+    sceneHandleRef.current = {
+      captureCanvasDataUrl: () => {
+        const gl = glRef.current;
+        const scene = sceneRef.current;
+        const camera = cameraRef.current;
+        if (!gl || !scene || !camera) return null;
+        if (gl.domElement.width <= 0 || gl.domElement.height <= 0) return null;
+        try {
+          gl.render(scene, camera);
+          const dataUrl = gl.domElement.toDataURL('image/png');
+          return dataUrl.startsWith('data:image/') ? dataUrl : null;
+        } catch {
+          return null;
+        }
+      },
+    };
+    return () => {
+      sceneHandleRef.current = null;
+    };
+  }, [sceneHandleRef]);
+
+  // Direct 3D drag state & live snap guide lines
+  const [activeDrag, setActiveDrag] = useState<ActiveDrag3D | null>(null);
+  const [snapGuides, setSnapGuides] = useState<SnapGuideLine[]>([]);
+  const [hoverDraggable, setHoverDraggable] = useState(false);
+  const [isCatalogDragOver, setIsCatalogDragOver] = useState(false);
+  const [focusTarget, setFocusTarget] = useState<CameraFocusTarget | null>(null);
+  const focusNonceRef = useRef(0);
+
+  // Map each item to its highest-priority spatial issue severity
+  const itemIssueSeverityMap = useMemo(() => {
+    const map = new Map<string, 'error' | 'warning'>();
+    if (!showIssues) return map;
+    for (const issue of issues) {
+      for (const itemId of issue.itemIds) {
+        if (map.get(itemId) === 'error') continue;
+        map.set(itemId, issue.severity);
+      }
+    }
+    return map;
+  }, [issues, showIssues]);
+
+  // Render non-blocking rugs first, regular items above
+  const orderedItems = useMemo(() => {
+    const rugs: PlacedItem[] = [];
+    const regular: PlacedItem[] = [];
+    for (const item of activeVariant.items) {
+      if (item.nonBlocking) rugs.push(item);
+      else regular.push(item);
+    }
+    return [...rugs, ...regular];
+  }, [activeVariant.items]);
+
+  const handleItemPointerDown = useCallback(
+    (item: PlacedItem, e: ThreeEvent<PointerEvent>) => {
+      const ui = useUiStore.getState();
+      ui.selectItem(item.id);
+      if (item.locked) return;
+
+      const hit = intersectFloorPlane(e.ray);
+      if (!hit) return;
+
+      const hitCm = coord.worldToCm(hit.x, hit.z);
+      useLayoutStore.getState().beginInteraction();
+      ui.setIsDragging3D(true);
+      setActiveDrag({
+        kind: 'item',
+        itemId: item.id,
+        offsetXCm: item.x - hitCm.x,
+        offsetYCm: item.y - hitCm.y,
+      });
+    },
+    [coord]
+  );
+
+  const handleOpeningPointerDown = useCallback(
+    (opening: WallOpening, e: ThreeEvent<PointerEvent>) => {
+      const ui = useUiStore.getState();
+      ui.selectOpening(opening.id);
+
+      const hit = intersectFloorPlane(e.ray);
+      if (!hit) return;
+
+      const segment = getWallSegments(activeVariant.boundary).find(
+        (seg) => seg.side === opening.wall
+      );
+      if (!segment || segment.length <= 0) return;
+
+      const hitCm = coord.worldToCm(hit.x, hit.z);
+      const tx = (segment.end.x - segment.start.x) / segment.length;
+      const ty = (segment.end.y - segment.start.y) / segment.length;
+      const projCm =
+        (hitCm.x - segment.start.x) * tx + (hitCm.y - segment.start.y) * ty;
+
+      useLayoutStore.getState().beginInteraction();
+      ui.setIsDragging3D(true);
+      setActiveDrag({
+        kind: 'opening',
+        openingId: opening.id,
+        wall: opening.wall,
+        grabDeltaCm: opening.offset - projCm,
+      });
+    },
+    [activeVariant.boundary, coord]
+  );
+
+  const handleFloorClick = useCallback(() => {
+    useUiStore.getState().clearSelection();
+  }, []);
+
+  const handleEndDrag = useCallback(() => {
+    setActiveDrag(null);
+    setHoverDraggable(false);
+  }, []);
+
+  const handleJumpToIssue = useCallback(
+    (issue: SpatialIssue) => {
+      if (onJumpToIssue) {
+        onJumpToIssue(issue);
+      } else {
+        const ui = useUiStore.getState();
+        ui.setFocusedIssueId(issue.id);
+        if (issue.itemIds[0]) {
+          ui.selectItem(issue.itemIds[0]);
+        } else if (issue.openingId) {
+          ui.selectOpening(issue.openingId);
+        }
+      }
+
+      // Gently pan the 3D camera toward the offending item or opening
+      if (issue.itemIds[0]) {
+        const targetItem = activeVariant.items.find(
+          (item) => item.id === issue.itemIds[0]
+        );
+        if (targetItem) {
+          const center = getItemCenter(targetItem);
+          focusNonceRef.current += 1;
+          setFocusTarget({ xCm: center.x, yCm: center.y, nonce: focusNonceRef.current });
+          return;
+        }
+      }
+
+      if (issue.openingId) {
+        const targetOpening = activeVariant.openings.find(
+          (op) => op.id === issue.openingId
+        );
+        if (targetOpening) {
+          const geom = getOpeningGeometry(targetOpening, activeVariant.boundary);
+          if (geom) {
+            focusNonceRef.current += 1;
+            setFocusTarget({
+              xCm: (geom.start.x + geom.end.x) / 2,
+              yCm: (geom.start.y + geom.end.y) / 2,
+              nonce: focusNonceRef.current,
+            });
+          }
+        }
+      }
+    },
+    [onJumpToIssue, activeVariant.items, activeVariant.openings, activeVariant.boundary]
+  );
+
+  // HTML5 Drag-and-Drop from CatalogDrawer onto the 3D floor plane
+  const handleDragOver = useCallback((e: DragEvent<HTMLDivElement>) => {
+    if (!e.dataTransfer.types.includes(PRESET_DRAG_MIME)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    setIsCatalogDragOver(true);
+  }, []);
+
+  const handleDragLeave = useCallback((e: DragEvent<HTMLDivElement>) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+      setIsCatalogDragOver(false);
+    }
+  }, []);
+
+  const handleDrop = useCallback(
+    (e: DragEvent<HTMLDivElement>) => {
+      setIsCatalogDragOver(false);
+      const presetId = e.dataTransfer.getData(PRESET_DRAG_MIME);
+      if (!presetId) return;
+      e.preventDefault();
+
+      const preset = getPresetById(presetId);
+      if (!preset) return;
+
+      // Project screen drop point onto y = 0 floor plane through active Three.js camera
+      let targetXCm = coord.centerXCm;
+      let targetYCm = coord.centerYCm;
+      const gl = glRef.current;
+      const camera = cameraRef.current;
+
+      if (gl && camera) {
+        const rect = gl.domElement.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          const ndc = new THREE.Vector2(
+            ((e.clientX - rect.left) / rect.width) * 2 - 1,
+            -((e.clientY - rect.top) / rect.height) * 2 + 1
+          );
+          const raycaster = new THREE.Raycaster();
+          raycaster.setFromCamera(ndc, camera);
+          const hit = intersectFloorPlane(raycaster.ray);
+          if (hit) {
+            const hitCm = coord.worldToCm(hit.x, hit.z);
+            targetXCm = hitCm.x;
+            targetYCm = hitCm.y;
+          }
+        }
+      }
+
+      const rawX = targetXCm - preset.defaultWidth / 2;
+      const rawY = targetYCm - preset.defaultDepth / 2;
+
+      const latestState = useLayoutStore.getState();
+      const latestVariant = getActiveVariant(latestState);
+      const latestUi = useUiStore.getState();
+
+      const draft = createPlacedItemFromPreset(preset, {
+        id: 'drop-draft',
+        x: rawX,
+        y: rawY,
+        locale: latestUi.locale,
+      });
+
+      const snapped = computeSnappedPosition({
+        item: draft,
+        rawX,
+        rawY,
+        boundary: latestVariant.boundary,
+        otherItems: latestVariant.items,
+        mode: latestState.project.mode,
+      });
+
+      const { id: _ignoredDraftId, ...newItemPayload } = draft;
+      void _ignoredDraftId;
+
+      const createdId = latestState.addItem({
+        ...newItemPayload,
+        x: snapped.x,
+        y: snapped.y,
+      });
+      latestUi.selectItem(createdId);
+      latestUi.showToast(getTranslations(latestUi.locale).toasts.itemAdded, 'success');
+    },
+    [coord]
+  );
+
+  const stageCursorClass = isDragging3D
+    ? 'cursor-grabbing'
+    : hoverDraggable
+      ? 'cursor-grab'
+      : 'cursor-default';
+
+  return (
+    <div
+      className={`relative h-full w-full select-none overflow-hidden bg-canvas ${stageCursorClass}`}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
+      {/* Subtle drop target frame when dragging furniture from catalog */}
+      {isCatalogDragOver && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-2 z-30 rounded-[var(--radius-panel)] border-2 border-dashed border-accent bg-accent-soft/20"
+        />
+      )}
+
+      {!webglAvailable ? (
+        <WebGLFallbackPanel
+          title={tr.scene3d.webglUnavailableTitle}
+          hint={tr.scene3d.webglUnavailableHint}
+        />
+      ) : (
+        <WebGLErrorBoundary
+          title={tr.scene3d.webglUnavailableTitle}
+          hint={tr.scene3d.webglUnavailableHint}
+        >
+          <Canvas
+            shadows
+            dpr={[1, 2]}
+            camera={{ fov: 38, near: 0.05, far: 120 }}
+            gl={{
+              preserveDrawingBuffer: true,
+              antialias: true,
+              toneMapping: THREE.ACESFilmicToneMapping,
+              toneMappingExposure: 1.05,
+            }}
+            onCreated={({ gl, camera, scene }) => {
+              glRef.current = gl;
+              cameraRef.current = camera;
+              sceneRef.current = scene;
+            }}
+            onPointerMissed={() => {
+              if (!activeDrag) {
+                useUiStore.getState().clearSelection();
+              }
+            }}
+          >
+            <AnimeLighting
+              lightingMood={roomStyle.lightingMood}
+              boundary={activeVariant.boundary}
+              openings={activeVariant.openings}
+              items={activeVariant.items}
+            />
+
+            <AnimeRoomShell
+              boundary={activeVariant.boundary}
+              openings={activeVariant.openings}
+              items={activeVariant.items}
+              roomStyle={roomStyle}
+              showGrid={showGrid}
+              showIssues={showIssues}
+              showClearance={showClearance}
+              selectedItemId={selectedItemId}
+              selectedOpeningId={selectedOpeningId}
+              issues={issues}
+              snapGuides={snapGuides}
+              cameraPreset={cameraPreset}
+              onFloorClick={handleFloorClick}
+              onOpeningPointerDown={handleOpeningPointerDown}
+            />
+
+            <group name="anime-furniture-layer">
+              {orderedItems.map((item) => {
+                const center = getItemCenter(item);
+                const [wx, wz] = coord.cmToWorld(center.x, center.y);
+                const rotY = coord.rotationDegToRad(item.rotation);
+                const preset = getPresetById(item.presetId);
+                const svgKind = preset?.svgKind ?? 'custom';
+                const isDraggingThis =
+                  activeDrag?.kind === 'item' && activeDrag.itemId === item.id;
+
+                return (
+                  <InteractiveFurnitureNode
+                    key={item.id}
+                    item={item}
+                    svgKind={svgKind}
+                    worldX={wx}
+                    worldZ={wz}
+                    rotationY={rotY}
+                    lightingMood={roomStyle.lightingMood}
+                    isSelected={selectedItemId === item.id}
+                    isDraggingThis={isDraggingThis}
+                    issueSeverity={itemIssueSeverityMap.get(item.id) ?? null}
+                    onPointerDown={handleItemPointerDown}
+                    onHoverChange={setHoverDraggable}
+                  />
+                );
+              })}
+            </group>
+
+            <DragController3D
+              boundary={activeVariant.boundary}
+              items={activeVariant.items}
+              openings={activeVariant.openings}
+              mode={project.mode}
+              activeDrag={activeDrag}
+              onUpdateSnapGuides={setSnapGuides}
+              onEndDrag={handleEndDrag}
+            />
+
+            <CameraRig
+              boundary={activeVariant.boundary}
+              cameraPreset={cameraPreset}
+              cameraResetCount={cameraResetCount}
+              isDragging3D={isDragging3D}
+              focusTarget={focusTarget}
+            />
+          </Canvas>
+        </WebGLErrorBoundary>
+      )}
+
+      <SceneControlsHUD issues={issues} onJumpToIssue={handleJumpToIssue} />
+    </div>
+  );
+}
+
+export default Room3DScene;

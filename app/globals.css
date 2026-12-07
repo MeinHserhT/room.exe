@@ -6,50 +6,58 @@
 [data-theme="light"] {
   color-scheme: light;
 
-  /* Surfaces */
-  --bg-canvas: #F7F8FA;
-  --bg-panel: #FFFFFF;
-  --bg-surface: #EFF2F6;
-  --bg-surface-hover: #E5E9F0;
+  /* Surfaces: Cozy Slice-of-Life Anime Daylight (Washi-Ivory) */
+  --bg-canvas: #EFE7D8;
+  --bg-panel: #FCFBF8;
+  --bg-surface: #F4EFE6;
+  --bg-surface-hover: #EAE2D4;
+  --hud-glass: rgba(252, 251, 248, 0.88);
+  --hud-backdrop-blur: 12px;
 
   /* Typography */
-  --text-primary: #0F172A;
-  --text-muted: #475569;
+  --text-primary: #1E1B2E;
+  --text-muted: #524E66;
 
   /* Borders */
-  --border-subtle: #E2E8F0;
-  --border-strong: #CBD5E1;
+  --border-subtle: #DFD9CE;
+  --border-strong: #C8BEB0;
 
-  /* Single Cobalt Accent */
-  --accent: #1D4ED8;
-  --accent-solid: #1D4ED8;
-  --accent-solid-hover: #1E40AF;
+  /* Single Deliberate Accent: Warm Anime Persimmon / Vermilion */
+  --accent: #C2411D;
+  --accent-solid: #C2411D;
+  --accent-solid-hover: #A63516;
   --accent-fg: #FFFFFF;
-  --accent-soft: rgba(29, 78, 216, 0.1);
-  --accent-ring: rgba(29, 78, 216, 0.35);
+  --accent-soft: #FCEEE8;
+  --accent-ring: rgba(194, 65, 29, 0.38);
 
-  /* Architectural Canvas */
-  --canvas-floor: #FFFFFF;
-  --canvas-wall: #1E293B;
-  --canvas-grid-minor: #E8EDF3;
-  --canvas-grid-major: #CFD8E3;
-  --canvas-desk-surface: #F4EFE6;
-  --item-fill-neutral: #F8FAFC;
-  --item-stroke: #334155;
-  --clearance-fill: rgba(29, 78, 216, 0.08);
-  --clearance-stroke: rgba(29, 78, 216, 0.45);
-  --snap-guide: #1D4ED8;
-  --measure-line: #475569;
+  /* Selection & Scrollbars */
+  --selection-bg: rgba(194, 65, 29, 0.18);
+  --selection-fg: #1E1B2E;
+  --scrollbar-thumb: rgba(82, 78, 102, 0.28);
+  --scrollbar-thumb-hover: rgba(82, 78, 102, 0.46);
+
+  /* Legacy Canvas Tokens (preserved for backward compatibility during migration) */
+  --canvas-floor: #F8F3EA;
+  --canvas-wall: #231F32;
+  --canvas-grid-minor: #E7DFD2;
+  --canvas-grid-major: #D4C8B8;
+  --canvas-desk-surface: #F1E6D6;
+  --item-fill-neutral: #FCFBF8;
+  --item-stroke: #231F32;
+  --clearance-fill: rgba(194, 65, 29, 0.09);
+  --clearance-stroke: rgba(194, 65, 29, 0.48);
+  --snap-guide: #C2411D;
+  --measure-line: #524E66;
 
   /* Semantic Status (spatial errors & clearance warnings only) */
-  --status-error: #DC2626;
-  --status-error-text: #B91C1C;
-  --status-error-soft: rgba(220, 38, 38, 0.12);
-  --status-warning: #D97706;
-  --status-warning-text: #92400E;
-  --status-warning-soft: rgba(217, 119, 6, 0.14);
+  --status-error: #C81E3A;
+  --status-error-text: #C81E3A;
+  --status-error-soft: rgba(200, 30, 58, 0.11);
+  --status-warning: #C96A0A;
+  --status-warning-text: #9A4A06;
+  --status-warning-soft: rgba(154, 74, 6, 0.12);
   --status-success: #166534;
-  --status-success-soft: rgba(21, 128, 61, 0.12);
+  --status-success-soft: rgba(22, 101, 52, 0.12);
 
   /* Typography Scale */
   --text-heading: 1rem;
@@ -57,15 +65,15 @@
   --text-sm: 0.8125rem;
 
   /* Radii (nested rule: inner = outer - padding) */
-  --radius-panel: 12px;
-  --radius-control: 8px;
-  --radius-inner: 6px;
-  --radius-chip: 4px;
+  --radius-panel: 14px;
+  --radius-control: 10px;
+  --radius-inner: 7px;
+  --radius-chip: 6px;
 
   /* Elevation */
-  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
-  --shadow-panel: 0 4px 16px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.04);
-  --shadow-modal: 0 16px 40px rgba(15, 23, 42, 0.14), 0 2px 8px rgba(15, 23, 42, 0.06);
+  --shadow-sm: 0 1px 2px rgba(30, 27, 46, 0.06);
+  --shadow-panel: 0 8px 24px rgba(30, 27, 46, 0.10), 0 1px 3px rgba(30, 27, 46, 0.05);
+  --shadow-modal: 0 20px 48px rgba(30, 27, 46, 0.16), 0 4px 12px rgba(30, 27, 46, 0.08);
 
   /* Motion Tokens */
   --ease-out-smooth: cubic-bezier(0.22, 1, 0.36, 1);
@@ -83,55 +91,63 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  /* Surfaces */
-  --bg-canvas: #0F141B;
-  --bg-panel: #161D27;
-  --bg-surface: #1E2736;
-  --bg-surface-hover: #263245;
+  /* Surfaces: Cozy Slice-of-Life Anime Night (Deep Twilight Ink) */
+  --bg-canvas: #121626;
+  --bg-panel: #1A2033;
+  --bg-surface: #232B42;
+  --bg-surface-hover: #2C3654;
+  --hud-glass: rgba(26, 32, 51, 0.88);
+  --hud-backdrop-blur: 12px;
 
   /* Typography */
-  --text-primary: #F1F5F9;
-  --text-muted: #94A3B8;
+  --text-primary: #F4F1EA;
+  --text-muted: #B4BCD4;
 
   /* Borders */
-  --border-subtle: #253041;
-  --border-strong: #36455B;
+  --border-subtle: #323D5C;
+  --border-strong: #45537A;
 
-  /* Single Cobalt Accent */
-  --accent: #60A5FA;
-  --accent-solid: #2563EB;
-  --accent-solid-hover: #1D4ED8;
+  /* Single Deliberate Accent: Warm Lantern Orange / Vermilion */
+  --accent: #FF8E63;
+  --accent-solid: #C8451F;
+  --accent-solid-hover: #B23A18;
   --accent-fg: #FFFFFF;
-  --accent-soft: rgba(96, 165, 250, 0.14);
-  --accent-ring: rgba(96, 165, 250, 0.42);
+  --accent-soft: rgba(255, 142, 99, 0.16);
+  --accent-ring: rgba(255, 142, 99, 0.45);
 
-  /* Architectural Canvas */
-  --canvas-floor: #131A24;
-  --canvas-wall: #CBD5E1;
-  --canvas-grid-minor: #1A2330;
-  --canvas-grid-major: #263347;
-  --canvas-desk-surface: #1F2630;
-  --item-fill-neutral: #1E2736;
-  --item-stroke: #CBD5E1;
-  --clearance-fill: rgba(96, 165, 250, 0.12);
-  --clearance-stroke: rgba(96, 165, 250, 0.55);
-  --snap-guide: #60A5FA;
-  --measure-line: #94A3B8;
+  /* Selection & Scrollbars */
+  --selection-bg: rgba(255, 142, 99, 0.28);
+  --selection-fg: #F4F1EA;
+  --scrollbar-thumb: rgba(180, 188, 212, 0.28);
+  --scrollbar-thumb-hover: rgba(180, 188, 212, 0.48);
 
-  /* Semantic Status */
-  --status-error: #F87171;
-  --status-error-text: #FCA5A5;
-  --status-error-soft: rgba(248, 113, 113, 0.16);
+  /* Legacy Canvas Tokens (preserved for backward compatibility during migration) */
+  --canvas-floor: #1A2136;
+  --canvas-wall: #D8DFF2;
+  --canvas-grid-minor: #212A42;
+  --canvas-grid-major: #2E3A5A;
+  --canvas-desk-surface: #252E47;
+  --item-fill-neutral: #232B42;
+  --item-stroke: #D8DFF2;
+  --clearance-fill: rgba(255, 142, 99, 0.14);
+  --clearance-stroke: rgba(255, 142, 99, 0.56);
+  --snap-guide: #FF8E63;
+  --measure-line: #B4BCD4;
+
+  /* Semantic Status (spatial errors & clearance warnings only) */
+  --status-error: #FB7185;
+  --status-error-text: #FB7185;
+  --status-error-soft: rgba(251, 113, 133, 0.16);
   --status-warning: #FBBF24;
-  --status-warning-text: #FCD34D;
+  --status-warning-text: #FBBF24;
   --status-warning-soft: rgba(251, 191, 36, 0.16);
   --status-success: #4ADE80;
   --status-success-soft: rgba(74, 222, 128, 0.15);
 
   /* Elevation */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
-  --shadow-panel: 0 6px 20px rgba(0, 0, 0, 0.36), 0 1px 3px rgba(0, 0, 0, 0.24);
-  --shadow-modal: 0 20px 48px rgba(0, 0, 0, 0.52), 0 4px 12px rgba(0, 0, 0, 0.32);
+  --shadow-sm: 0 1px 2px rgba(7, 10, 20, 0.34);
+  --shadow-panel: 0 10px 28px rgba(7, 10, 20, 0.44), 0 1px 3px rgba(7, 10, 20, 0.28);
+  --shadow-modal: 0 24px 54px rgba(7, 10, 20, 0.58), 0 4px 12px rgba(7, 10, 20, 0.36);
 }
 
 @theme inline {
@@ -139,6 +155,7 @@
   --color-panel: var(--bg-panel);
   --color-surface: var(--bg-surface);
   --color-surface-hover: var(--bg-surface-hover);
+  --color-hud-glass: var(--hud-glass);
   --color-ink: var(--text-primary);
   --color-muted: var(--text-muted);
   --color-border-subtle: var(--border-subtle);
@@ -169,8 +186,14 @@
     font-family: var(--font-sans);
     font-size: 16px;
     line-height: 1.5;
+    caret-color: var(--accent);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  ::selection {
+    background-color: var(--selection-bg);
+    color: var(--selection-fg);
   }
 
   h1,
@@ -179,10 +202,51 @@
     text-wrap: balance;
   }
 
+  button:not(:disabled),
+  a[href],
+  select:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"]:not([aria-disabled="true"]),
+  [role="switch"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
   :focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: var(--scrollbar-thumb);
+    border-radius: 9999px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: var(--scrollbar-thumb-hover);
+  }
+}
+
+/* Floating anime HUD surface helper */
+.hud-surface {
+  background-color: var(--hud-glass);
+  backdrop-filter: blur(var(--hud-backdrop-blur));
+  -webkit-backdrop-filter: blur(var(--hud-backdrop-blur));
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-panel);
 }
 
 /* Tabular figures for dimensions, coordinates, and pricing */

@@ -11,20 +11,18 @@ import {
 } from 'lucide-react';
 import {
   buildExportFilename,
+  compose3DSnapshotPng,
   copyPngBlobToClipboard,
   downloadPngBlob,
-  renderExportPng,
-  type ExportOptions,
-  type ExportPngResult,
-  type ExportScale,
-} from '@/lib/export-png';
-import type { SpatialIssue } from '@/lib/geometry/types';
+  type Export3DOptions,
+  type Export3DResult,
+} from '@/lib/export-3d-png';
 import { getTranslations } from '@/lib/i18n';
 import { getActiveVariant, useLayoutStore } from '@/store/useLayoutStore';
-import { useUiStore, type ThemeMode } from '@/store/useUiStore';
+import { useUiStore } from '@/store/useUiStore';
 
 export interface ExportModalProps {
-  issues: SpatialIssue[];
+  captureCanvasDataUrl: () => string | null;
 }
 
 interface ExportSwitchRowProps {
@@ -47,7 +45,7 @@ function ExportSwitchRow({
       role="switch"
       aria-checked={checked}
       onClick={onToggle}
-      className="flex w-full items-center justify-between gap-3 rounded-[var(--radius-control)] px-2.5 py-2 text-left transition-[background-color] ui-ease hover:bg-surface"
+      className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-[var(--radius-control)] px-2.5 py-2 text-left transition-[background-color] ui-ease hover:bg-surface lg:min-h-0"
     >
       <span className="text-[0.875rem] font-medium text-ink">{label}</span>
       <span
@@ -68,16 +66,13 @@ function ExportSwitchRow({
   );
 }
 
-const PREVIEW_DEBOUNCE_MS = 140;
+const PREVIEW_DEBOUNCE_MS = 100;
 
-export function ExportModal({ issues }: ExportModalProps) {
+export function ExportModal({ captureCanvasDataUrl }: ExportModalProps) {
   const project = useLayoutStore((s) => s.project);
 
   const activeModal = useUiStore((s) => s.activeModal);
   const locale = useUiStore((s) => s.locale);
-  const appTheme = useUiStore((s) => s.theme);
-  const showGrid = useUiStore((s) => s.showGrid);
-  const showClearance = useUiStore((s) => s.showClearance);
   const setActiveModal = useUiStore((s) => s.setActiveModal);
   const showToast = useUiStore((s) => s.showToast);
 
@@ -85,14 +80,12 @@ export function ExportModal({ issues }: ExportModalProps) {
   const tr = getTranslations(locale);
   const activeVariant = useMemo(() => getActiveVariant({ project }), [project]);
 
-  const [scale, setScale] = useState<ExportScale>(2);
-  const [exportTheme, setExportTheme] = useState<ThemeMode>(appTheme);
-  const [includeGrid, setIncludeGrid] = useState(true);
-  const [includeClearance, setIncludeClearance] = useState(true);
-  const [includeDimensions, setIncludeDimensions] = useState(true);
-  const [includeLegend, setIncludeLegend] = useState(true);
+  const [scale, setScale] = useState<1 | 2>(2);
+  const [showFrame, setShowFrame] = useState(true);
+  const [showRoomInfo, setShowRoomInfo] = useState(true);
 
-  const [preview, setPreview] = useState<ExportPngResult | null>(null);
+  const [rawSnapshotUrl, setRawSnapshotUrl] = useState<string | null>(null);
+  const [preview, setPreview] = useState<Export3DResult | null>(null);
   const [isRendering, setIsRendering] = useState(false);
   const [renderError, setRenderError] = useState(false);
   const [copiedJustNow, setCopiedJustNow] = useState(false);
@@ -100,17 +93,30 @@ export function ExportModal({ issues }: ExportModalProps) {
   const wasOpenRef = useRef(false);
   const copyTimerRef = useRef<number | null>(null);
 
-  // Sync defaults from current workspace theme/layer flags each time modal opens
+  // Capture fresh WebGL snapshot whenever modal opens
   useEffect(() => {
     if (isOpen && !wasOpenRef.current) {
-      setExportTheme(appTheme);
-      setIncludeGrid(showGrid);
-      setIncludeClearance(showClearance);
-      setRenderError(false);
+      const captured = captureCanvasDataUrl();
+      setRawSnapshotUrl(captured);
+      setPreview(null);
+      setRenderError(!captured);
       setCopiedJustNow(false);
     }
     wasOpenRef.current = isOpen;
-  }, [isOpen, appTheme, showGrid, showClearance]);
+  }, [isOpen, captureCanvasDataUrl]);
+
+  // Close on Escape while open
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setActiveModal(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, setActiveModal]);
 
   useEffect(() => {
     return () => {
@@ -120,36 +126,36 @@ export function ExportModal({ issues }: ExportModalProps) {
     };
   }, []);
 
-  const options = useMemo<ExportOptions>(
+  const options = useMemo<Export3DOptions>(
     () => ({
       scale,
-      theme: exportTheme,
-      includeGrid,
-      includeClearance,
-      includeDoorSwings: includeClearance,
-      includeDimensions,
-      includeLegend,
+      showFrame,
+      showRoomInfo,
     }),
-    [
-      scale,
-      exportTheme,
-      includeGrid,
-      includeClearance,
-      includeDimensions,
-      includeLegend,
-    ],
+    [scale, showFrame, showRoomInfo],
   );
 
-  // Debounced live PNG preview generation while modal is open
+  // Compose postcard PNG whenever options or raw snapshot update
   useEffect(() => {
     if (!isOpen) return;
+    if (!rawSnapshotUrl) {
+      setIsRendering(false);
+      setRenderError(true);
+      return;
+    }
 
     let cancelled = false;
     setIsRendering(true);
     setRenderError(false);
 
     const timer = window.setTimeout(() => {
-      renderExportPng(project, activeVariant, issues, options, locale)
+      compose3DSnapshotPng({
+        rawCanvasDataUrl: rawSnapshotUrl,
+        project,
+        variant: activeVariant,
+        locale,
+        options,
+      })
         .then((result) => {
           if (cancelled) return;
           setPreview(result);
@@ -166,20 +172,28 @@ export function ExportModal({ issues }: ExportModalProps) {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [isOpen, project, activeVariant, issues, options, locale]);
+  }, [isOpen, rawSnapshotUrl, project, activeVariant, locale, options]);
 
   const handleDownload = async () => {
     try {
-      const target =
-        preview ??
-        (await renderExportPng(project, activeVariant, issues, options, locale));
-      const filename = buildExportFilename(
-        project.name,
-        activeVariant.label,
-        scale,
-      );
+      let target = preview;
+      if (!target) {
+        const raw = rawSnapshotUrl ?? captureCanvasDataUrl();
+        if (!raw) {
+          showToast(tr.toasts.pngExportFailed, 'error');
+          return;
+        }
+        target = await compose3DSnapshotPng({
+          rawCanvasDataUrl: raw,
+          project,
+          variant: activeVariant,
+          locale,
+          options,
+        });
+      }
+      const filename = buildExportFilename(project.name, activeVariant.label);
       downloadPngBlob(target.blob, filename);
-      showToast(tr.toasts.pngDownloaded, 'success');
+      showToast(tr.toasts.snapshotDownloaded, 'success');
     } catch {
       showToast(tr.toasts.pngExportFailed, 'error');
     }
@@ -187,12 +201,24 @@ export function ExportModal({ issues }: ExportModalProps) {
 
   const handleCopyImage = async () => {
     try {
-      const target =
-        preview ??
-        (await renderExportPng(project, activeVariant, issues, options, locale));
+      let target = preview;
+      if (!target) {
+        const raw = rawSnapshotUrl ?? captureCanvasDataUrl();
+        if (!raw) {
+          showToast(tr.toasts.pngCopyFailed, 'error');
+          return;
+        }
+        target = await compose3DSnapshotPng({
+          rawCanvasDataUrl: raw,
+          project,
+          variant: activeVariant,
+          locale,
+          options,
+        });
+      }
       const status = await copyPngBlobToClipboard(target.blob);
       if (status === 'copied') {
-        showToast(tr.toasts.pngCopied, 'success');
+        showToast(tr.toasts.snapshotCopied, 'success');
         setCopiedJustNow(true);
         if (copyTimerRef.current !== null) {
           window.clearTimeout(copyTimerRef.current);
@@ -201,17 +227,17 @@ export function ExportModal({ issues }: ExportModalProps) {
           setCopiedJustNow(false);
           copyTimerRef.current = null;
         }, 1600);
-      } else if (status === 'unsupported') {
-        showToast(tr.exportModal.copyNotSupported, 'info');
       } else {
-        showToast(tr.toasts.pngCopyFailed, 'error');
+        showToast(tr.exportModal.copyNotSupported, 'info');
       }
     } catch {
       showToast(tr.toasts.pngCopyFailed, 'error');
     }
   };
 
-  const actionDisabled = isRendering || (!preview && renderError);
+  const scale1xLabel = locale === 'vi' ? '1x (Tiêu chuẩn)' : '1x (Standard)';
+  const scale2xLabel = locale === 'vi' ? '2x (Sắc nét)' : '2x (High res)';
+  const actionDisabled = isRendering || !preview || renderError;
 
   return (
     <div
@@ -222,7 +248,7 @@ export function ExportModal({ issues }: ExportModalProps) {
           setActiveModal(null);
         }
       }}
-      className={`fixed inset-0 z-40 flex items-center justify-center bg-[#0F172A]/45 p-3 sm:p-4 transition-opacity ui-ease ${
+      className={`fixed inset-0 z-40 flex items-center justify-center bg-[#121626]/55 p-3 transition-opacity ui-ease sm:p-4 ${
         isOpen
           ? 'pointer-events-auto opacity-100'
           : 'pointer-events-none opacity-0'
@@ -245,24 +271,24 @@ export function ExportModal({ issues }: ExportModalProps) {
               id="export-modal-title"
               className="text-[1rem] font-semibold tracking-[-0.015em] text-ink"
             >
-              {tr.exportModal.title}
+              {tr.exportModal.title3d}
             </h2>
             <p className="mt-0.5 text-[0.8125rem] text-muted">
-              {tr.exportModal.subtitle}
+              {tr.exportModal.subtitle3d}
             </p>
           </div>
           <button
             type="button"
             onClick={() => setActiveModal(null)}
             aria-label={tr.common.close}
-            className="ui-press flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-muted hover:bg-surface hover:text-ink"
+            className="ui-press flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-muted hover:bg-surface hover:text-ink lg:h-8 lg:w-8"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
-        {/* Body: Live Preview + Options */}
-        <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto md:grid-cols-[minmax(0,1fr)_280px]">
+        {/* Body: Live 3D Postcard Preview + Options */}
+        <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto md:grid-cols-[minmax(0,1fr)_272px]">
           {/* Preview Stage */}
           <div className="flex min-h-[260px] flex-col items-center justify-center border-b border-border-subtle bg-canvas p-4 sm:p-5 md:border-b-0 md:border-r">
             <div className="relative flex w-full flex-1 items-center justify-center overflow-hidden rounded-[var(--radius-control)] border border-border-subtle bg-surface/60 p-3">
@@ -281,7 +307,7 @@ export function ExportModal({ issues }: ExportModalProps) {
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={preview.dataUrl}
-                    alt={tr.exportModal.previewAlt}
+                    alt={tr.exportModal.previewAlt3d}
                     className={`max-h-[46dvh] w-auto max-w-full rounded-[var(--radius-inner)] object-contain shadow-[var(--shadow-sm)] transition-opacity ui-ease md:max-h-[54dvh] ${
                       isRendering ? 'opacity-55' : 'opacity-100'
                     }`}
@@ -292,7 +318,7 @@ export function ExportModal({ issues }: ExportModalProps) {
                       isRendering ? 'opacity-100' : 'opacity-0'
                     }`}
                   >
-                    <div className="flex items-center gap-2 rounded-[var(--radius-control)] border border-border-strong bg-panel/95 px-3 py-1.5 text-[0.8125rem] font-medium text-ink shadow-[var(--shadow-panel)]">
+                    <div className="flex items-center gap-2 rounded-[var(--radius-control)] border border-border-strong bg-panel px-3 py-1.5 text-[0.8125rem] font-medium text-ink shadow-[var(--shadow-panel)]">
                       <Loader2
                         className="h-3.5 w-3.5 animate-spin text-accent"
                         aria-hidden="true"
@@ -302,11 +328,10 @@ export function ExportModal({ issues }: ExportModalProps) {
                   </div>
                 </>
               ) : (
-                /* Matching layout skeleton on initial render */
-                <div className="flex aspect-[4/3] w-full max-w-[540px] flex-col justify-between rounded-[var(--radius-inner)] border border-border-subtle bg-panel p-4">
+                <div className="flex aspect-[16/10] w-full max-w-[540px] flex-col justify-between rounded-[var(--radius-inner)] border border-border-subtle bg-panel p-4">
                   <div className="flex items-center justify-between gap-3">
-                    <div className="h-5 w-40 rounded-[var(--radius-chip)] bg-surface" />
-                    <div className="h-4 w-28 rounded-[var(--radius-chip)] bg-surface" />
+                    <div className="h-4 w-36 rounded-[var(--radius-chip)] bg-surface" />
+                    <div className="h-4 w-24 rounded-[var(--radius-chip)] bg-surface" />
                   </div>
                   <div className="my-4 flex flex-1 items-center justify-center rounded-[var(--radius-inner)] border border-dashed border-border-strong bg-canvas/70">
                     <div className="flex items-center gap-2 text-[0.8125rem] font-medium text-muted">
@@ -317,10 +342,9 @@ export function ExportModal({ issues }: ExportModalProps) {
                       <span>{tr.exportModal.exporting}</span>
                     </div>
                   </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    <div className="h-4 rounded-[var(--radius-chip)] bg-surface" />
-                    <div className="h-4 rounded-[var(--radius-chip)] bg-surface" />
-                    <div className="h-4 rounded-[var(--radius-chip)] bg-surface" />
+                  <div className="flex items-center justify-between">
+                    <div className="h-3.5 w-32 rounded-[var(--radius-chip)] bg-surface" />
+                    <div className="h-3.5 w-20 rounded-[var(--radius-chip)] bg-surface" />
                   </div>
                 </div>
               )}
@@ -348,111 +372,63 @@ export function ExportModal({ issues }: ExportModalProps) {
                 <button
                   type="button"
                   role="radio"
+                  aria-checked={scale === 1}
+                  onClick={() => setScale(1)}
+                  className={`flex min-h-[44px] items-center justify-between rounded-[var(--radius-inner)] px-3 text-[0.8125rem] font-medium transition-[background-color,color] ui-ease lg:min-h-0 lg:h-9 ${
+                    scale === 1
+                      ? 'bg-panel text-ink shadow-[var(--shadow-sm)]'
+                      : 'text-muted hover:text-ink'
+                  }`}
+                >
+                  <span>{scale1xLabel}</span>
+                </button>
+                <button
+                  type="button"
+                  role="radio"
                   aria-checked={scale === 2}
                   onClick={() => setScale(2)}
-                  className={`flex h-9 items-center justify-between rounded-[var(--radius-inner)] px-3 text-[0.8125rem] font-medium transition-[background-color,color] ui-ease ${
+                  className={`flex min-h-[44px] items-center justify-between rounded-[var(--radius-inner)] px-3 text-[0.8125rem] font-medium transition-[background-color,color] ui-ease lg:min-h-0 lg:h-9 ${
                     scale === 2
                       ? 'bg-panel text-ink shadow-[var(--shadow-sm)]'
                       : 'text-muted hover:text-ink'
                   }`}
                 >
-                  <span>{tr.exportModal.scale2x}</span>
-                </button>
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={scale === 3}
-                  onClick={() => setScale(3)}
-                  className={`flex h-9 items-center justify-between rounded-[var(--radius-inner)] px-3 text-[0.8125rem] font-medium transition-[background-color,color] ui-ease ${
-                    scale === 3
-                      ? 'bg-panel text-ink shadow-[var(--shadow-sm)]'
-                      : 'text-muted hover:text-ink'
-                  }`}
-                >
-                  <span>{tr.exportModal.scale3x}</span>
+                  <span>{scale2xLabel}</span>
                 </button>
               </div>
             </section>
 
-            {/* Export theme segmented control */}
-            <section className="space-y-2">
-              <span className="block text-[0.8125rem] font-semibold text-muted">
-                {tr.exportModal.themeLabel}
-              </span>
-              <div
-                role="radiogroup"
-                aria-label={tr.exportModal.themeLabel}
-                className="grid grid-cols-2 gap-1 rounded-[var(--radius-control)] border border-border-subtle bg-surface p-0.5"
-              >
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={exportTheme === 'light'}
-                  onClick={() => setExportTheme('light')}
-                  className={`flex h-9 items-center justify-center rounded-[var(--radius-inner)] px-2 text-[0.8125rem] font-medium transition-[background-color,color] ui-ease ${
-                    exportTheme === 'light'
-                      ? 'bg-panel text-ink shadow-[var(--shadow-sm)]'
-                      : 'text-muted hover:text-ink'
-                  }`}
-                >
-                  <span className="truncate">{tr.exportModal.themeLight}</span>
-                </button>
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={exportTheme === 'dark'}
-                  onClick={() => setExportTheme('dark')}
-                  className={`flex h-9 items-center justify-center rounded-[var(--radius-inner)] px-2 text-[0.8125rem] font-medium transition-[background-color,color] ui-ease ${
-                    exportTheme === 'dark'
-                      ? 'bg-panel text-ink shadow-[var(--shadow-sm)]'
-                      : 'text-muted hover:text-ink'
-                  }`}
-                >
-                  <span className="truncate">{tr.exportModal.themeDark}</span>
-                </button>
-              </div>
-            </section>
-
-            {/* Blueprint layer toggles */}
+            {/* Postcard & Info Switches */}
             <section className="space-y-1 border-t border-border-subtle pt-4">
               <ExportSwitchRow
-                id="export-toggle-grid"
-                label={tr.exportModal.includeGrid}
-                checked={includeGrid}
-                onToggle={() => setIncludeGrid((prev) => !prev)}
+                id="export-toggle-frame"
+                label={tr.exportModal.postcardFrame}
+                checked={showFrame}
+                onToggle={() => setShowFrame((prev) => !prev)}
               />
               <ExportSwitchRow
-                id="export-toggle-clearance"
-                label={tr.exportModal.includeClearance}
-                checked={includeClearance}
-                onToggle={() => setIncludeClearance((prev) => !prev)}
-              />
-              <ExportSwitchRow
-                id="export-toggle-dimensions"
-                label={tr.exportModal.includeDimensions}
-                checked={includeDimensions}
-                onToggle={() => setIncludeDimensions((prev) => !prev)}
-              />
-              <ExportSwitchRow
-                id="export-toggle-legend"
-                label={tr.exportModal.includeLegend}
-                checked={includeLegend}
-                onToggle={() => setIncludeLegend((prev) => !prev)}
+                id="export-toggle-info"
+                label={tr.exportModal.showRoomInfo}
+                checked={showRoomInfo}
+                onToggle={() => setShowRoomInfo((prev) => !prev)}
               />
             </section>
           </div>
         </div>
 
-        {/* Footer: Secondary Copy image + Primary Cobalt Download PNG */}
+        {/* Footer: Secondary Copy image + Primary Persimmon Download PNG */}
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border-subtle px-5 py-3.5">
           <button
             type="button"
             disabled={actionDisabled}
             onClick={handleCopyImage}
-            className="ui-press inline-flex h-10 items-center justify-center gap-2 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-4 text-[0.875rem] font-medium text-ink hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-45"
+            className="ui-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-4 text-[0.875rem] font-medium text-ink hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-45 lg:min-h-0 lg:h-10"
           >
             {copiedJustNow ? (
-              <Check className="h-4 w-4 text-status-success" aria-hidden="true" />
+              <Check
+                className="h-4 w-4 text-status-success"
+                aria-hidden="true"
+              />
             ) : (
               <Copy className="h-4 w-4" aria-hidden="true" />
             )}
@@ -465,7 +441,7 @@ export function ExportModal({ issues }: ExportModalProps) {
             type="button"
             disabled={actionDisabled}
             onClick={handleDownload}
-            className="ui-press inline-flex h-10 items-center justify-center gap-2 rounded-[var(--radius-control)] bg-accent-solid px-4 text-[0.875rem] font-semibold text-accent-fg hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-45"
+            className="ui-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-control)] bg-accent-solid px-4 text-[0.875rem] font-semibold text-accent-fg hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-45 lg:min-h-0 lg:h-10"
           >
             <Download className="h-4 w-4" aria-hidden="true" />
             <span>{tr.exportModal.downloadPng}</span>
