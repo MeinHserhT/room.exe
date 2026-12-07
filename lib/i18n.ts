@@ -1,8 +1,10 @@
 import type {
+  CameraPreset,
   CornerId,
   DoorSwing,
   IssueCode,
   IssueSeverity,
+  LightingMood,
   Locale,
   OpeningKind,
   WallSide,
@@ -66,10 +68,16 @@ export interface Translations {
     budget: string;
     share: string;
     exportPng: string;
+    snapshot3d: string;
     shortcuts: string;
   };
   catalog: {
     title: string;
+    furnitureTab: string;
+    finishesTab: string;
+    upload3dTab: string;
+    collapseDrawer: string;
+    expandDrawer: string;
     searchPlaceholder: string;
     allCategories: string;
     noResults: string;
@@ -84,9 +92,51 @@ export interface Translations {
     customNamePlaceholder: string;
     customWidthLabel: string;
     customDepthLabel: string;
+    customHeightLabel: string;
     customColorLabel: string;
     addCustomItem: string;
     defaultCustomLabel: string;
+  };
+  finishes: {
+    roomStyleSection: string;
+    floorFinishLabel: string;
+    wallFinishLabel: string;
+    openingsLabel: string;
+  };
+  customModel: {
+    title: string;
+    uploadButton: string;
+    dropzoneHint: string;
+    supportedFormats: string;
+    modelNameLabel: string;
+    modelNamePlaceholder: string;
+    widthLabel: string;
+    depthLabel: string;
+    heightLabel: string;
+    placeInRoom: string;
+    uploading: string;
+    replaceFile: string;
+    libraryTitle: string;
+    emptyLibrary: string;
+    errorWrongFileType: string;
+    errorFileTooLarge: string;
+    errorLoadFailed: string;
+    localOnlyNotice: string;
+    missingLocalModel: string;
+  };
+  quickSwap: {
+    title: string;
+    styleVariantLabel: string;
+    sameCategoryLabel: string;
+    colorLabel: string;
+    detailsAndSize: string;
+    heightLabel: string;
+    deselect: string;
+    rotate90: string;
+    duplicate: string;
+    delete: string;
+    lock: string;
+    unlock: string;
   };
   inspector: {
     title: string;
@@ -106,6 +156,8 @@ export interface Translations {
     nameLabel: string;
     widthLabel: string;
     depthLabel: string;
+    heightLabel: string;
+    styleVariantLabel: string;
     rotationLabel: string;
     rotate90: string;
     positionLabel: string;
@@ -197,6 +249,12 @@ export interface Translations {
   exportModal: {
     title: string;
     subtitle: string;
+    title3d: string;
+    subtitle3d: string;
+    postcardFrame: string;
+    showRoomInfo: string;
+    captureButton: string;
+    previewAlt3d: string;
     scaleLabel: string;
     scale2x: string;
     scale3x: string;
@@ -212,6 +270,21 @@ export interface Translations {
     exporting: string;
     previewAlt: string;
     copyNotSupported: string;
+  };
+  scene3d: {
+    loadingTitle: string;
+    loadingHint: string;
+    dragHint: string;
+    dragHintMobile: string;
+    lightingMoodLabel: string;
+    lightingMoods: Record<LightingMood, string>;
+    cameraLabel: string;
+    cameraPresets: Record<CameraPreset, string>;
+    resetCamera: string;
+    toggleDimensions: string;
+    toggleIssues: string;
+    webglUnavailableTitle: string;
+    webglUnavailableHint: string;
   };
   canvas: {
     zoomIn: string;
@@ -249,6 +322,10 @@ export interface Translations {
     fitToScreen: string;
     pan: string;
     disableSnap: string;
+    cameraDiorama: string;
+    cameraEyeLevel: string;
+    cameraTopDown: string;
+    cycleMood: string;
   };
   toasts: {
     linkCopied: string;
@@ -274,6 +351,12 @@ export interface Translations {
     csvCopied: string;
     copyFailed: string;
     storageQuotaWarning: string;
+    styleUpdated: string;
+    itemSwapped: string;
+    roomStyleUpdated: string;
+    customModelAdded: string;
+    snapshotDownloaded: string;
+    snapshotCopied: string;
   };
   confirmations: {
     deleteVariant: string;
@@ -285,7 +368,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
   vi: {
     app: {
       brand: 'room.exe',
-      pageTitle: 'room.exe | Kê thử phòng 2D theo kích thước thật',
+      pageTitle: 'room.exe | Thiết kế phòng 3D theo kích thước thật',
       modeRoom: 'Phòng ở',
       modeDesk: 'Góc bàn',
     },
@@ -335,10 +418,16 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       budget: 'Chi phí',
       share: 'Chia sẻ',
       exportPng: 'Xuất PNG',
+      snapshot3d: 'Chụp ảnh 3D',
       shortcuts: 'Phím tắt',
     },
     catalog: {
       title: 'Thư viện đồ',
+      furnitureTab: 'Nội thất',
+      finishesTab: 'Sàn & Tường',
+      upload3dTab: 'Tải 3D (.glb)',
+      collapseDrawer: 'Thu gọn thư viện',
+      expandDrawer: 'Mở thư viện',
       searchPlaceholder: 'Tìm giường, tủ, bàn...',
       allCategories: 'Tất cả',
       noResults: 'Không tìm thấy món đồ phù hợp.',
@@ -353,9 +442,51 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       customNamePlaceholder: 'Ví dụ: Kệ góc, máy lọc khí',
       customWidthLabel: 'Rộng',
       customDepthLabel: 'Sâu',
+      customHeightLabel: 'Cao',
       customColorLabel: 'Màu hiển thị',
       addCustomItem: 'Thêm vào bản vẽ',
       defaultCustomLabel: 'Đồ tùy chỉnh',
+    },
+    finishes: {
+      roomStyleSection: 'Phong cách phòng',
+      floorFinishLabel: 'Chất liệu sàn',
+      wallFinishLabel: 'Màu tường',
+      openingsLabel: 'Cửa & ổ điện',
+    },
+    customModel: {
+      title: 'Tải mô hình 3D (.glb)',
+      uploadButton: 'Chọn file 3D từ máy',
+      dropzoneHint: 'Kéo thả file .glb hoặc .gltf vào đây, hoặc bấm để chọn',
+      supportedFormats: 'Hỗ trợ .glb, .gltf <= 25 MB',
+      modelNameLabel: 'Tên mô hình',
+      modelNamePlaceholder: 'Ví dụ: Đèn sàn, kệ máy ảnh',
+      widthLabel: 'Rộng',
+      depthLabel: 'Sâu',
+      heightLabel: 'Cao',
+      placeInRoom: 'Đặt vào phòng',
+      uploading: 'Đang nạp mô hình 3D...',
+      replaceFile: 'Chọn file khác',
+      libraryTitle: 'Mô hình đã tải trong phiên này',
+      emptyLibrary: 'Chưa có mô hình 3D nào được tải lên.',
+      errorWrongFileType: 'Định dạng không hỗ trợ. Hãy chọn file .glb hoặc .gltf.',
+      errorFileTooLarge: 'Dung lượng file vượt quá 25 MB. Hãy chọn mô hình nhẹ hơn.',
+      errorLoadFailed: 'Không thể đọc mô hình 3D này. File có thể bị lỗi hoặc thiếu tài nguyên đính kèm.',
+      localOnlyNotice: 'Mô hình 3D tải lên chỉ lưu cục bộ trên trình duyệt này và sẽ không đi kèm khi chia sẻ đường dẫn.',
+      missingLocalModel: 'Mô hình cục bộ chưa có trên thiết bị này',
+    },
+    quickSwap: {
+      title: 'Đổi nhanh',
+      styleVariantLabel: 'Đổi kiểu dáng',
+      sameCategoryLabel: 'Đổi mẫu cùng loại',
+      colorLabel: 'Màu sắc',
+      detailsAndSize: 'Chi tiết & kích thước',
+      heightLabel: 'Chiều cao',
+      deselect: 'Bỏ chọn',
+      rotate90: 'Xoay 90°',
+      duplicate: 'Nhân bản',
+      delete: 'Xóa',
+      lock: 'Khóa',
+      unlock: 'Mở khóa',
     },
     inspector: {
       title: 'Thuộc tính',
@@ -375,6 +506,8 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       nameLabel: 'Tên hiển thị',
       widthLabel: 'Rộng',
       depthLabel: 'Sâu',
+      heightLabel: 'Chiều cao',
+      styleVariantLabel: 'Kiểu dáng',
       rotationLabel: 'Góc xoay',
       rotate90: 'Xoay 90°',
       positionLabel: 'Vị trí',
@@ -511,6 +644,12 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     exportModal: {
       title: 'Xuất ảnh bản vẽ PNG',
       subtitle: 'Tạo ảnh độ phân giải cao kèm tên phương án và kích thước để gửi hoặc lưu.',
+      title3d: 'Chụp ảnh 3D',
+      subtitle3d: 'Lưu góc nhìn 3D hiện tại thành ảnh sắc nét để gửi hoặc lưu làm kỷ niệm.',
+      postcardFrame: 'Khung ảnh bưu thiếp',
+      showRoomInfo: 'Hiển thị thông tin phòng',
+      captureButton: 'Chụp ảnh 3D',
+      previewAlt3d: 'Xem trước ảnh chụp phòng 3D',
       scaleLabel: 'Độ nét ảnh',
       scale2x: '2x (Gửi tin nhắn)',
       scale3x: '3x (In ấn / phóng to)',
@@ -526,6 +665,29 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       exporting: 'Đang tạo ảnh...',
       previewAlt: 'Xem trước bản vẽ xuất PNG',
       copyNotSupported: 'Trình duyệt hiện tại không hỗ trợ sao chép ảnh trực tiếp. Hãy dùng nút Tải ảnh PNG.',
+    },
+    scene3d: {
+      loadingTitle: 'Đang dựng căn phòng 3D...',
+      loadingHint: 'Chuẩn bị ánh sáng, nội thất và tỷ lệ thực tế',
+      dragHint: 'Kéo đồ trực tiếp trên sàn · Kéo nền để xoay phòng 360°',
+      dragHintMobile: 'Chạm đồ để chọn & kéo · Kéo nền để xoay 360°',
+      lightingMoodLabel: 'Ánh sáng',
+      lightingMoods: {
+        morning: 'Sáng',
+        afternoon: 'Chiều',
+        night: 'Đêm',
+      },
+      cameraLabel: 'Góc nhìn',
+      cameraPresets: {
+        diorama: 'Diorama',
+        'eye-level': 'Tầm mắt',
+        'top-down': 'Từ trên',
+      },
+      resetCamera: 'Đặt lại góc nhìn',
+      toggleDimensions: 'Thước đo',
+      toggleIssues: 'Kiểm tra',
+      webglUnavailableTitle: 'Trình duyệt chưa hỗ trợ WebGL 3D',
+      webglUnavailableHint: 'Hãy bật tăng tốc phần cứng hoặc mở trên trình duyệt hiện đại để xem phòng 3D.',
     },
     canvas: {
       zoomIn: 'Phóng to',
@@ -563,6 +725,10 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       fitToScreen: 'Căn vừa khung nhìn',
       pan: 'Di chuyển vùng nhìn',
       disableSnap: 'Tạm tắt hít lưới khi kéo',
+      cameraDiorama: 'Góc nhìn Diorama',
+      cameraEyeLevel: 'Góc nhìn tầm mắt',
+      cameraTopDown: 'Góc nhìn từ trên',
+      cycleMood: 'Đổi ánh sáng Sáng / Chiều / Đêm',
     },
     toasts: {
       linkCopied: 'Đã sao chép đường dẫn bản vẽ.',
@@ -588,6 +754,12 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       csvCopied: 'Đã sao chép bảng chi phí dạng CSV.',
       copyFailed: 'Trình duyệt từ chối quyền sao chép.',
       storageQuotaWarning: 'Bộ nhớ trình duyệt đã đầy, chưa thể tự lưu bản vẽ.',
+      styleUpdated: 'Đã đổi kiểu dáng nội thất.',
+      itemSwapped: 'Đã đổi sang mẫu nội thất mới.',
+      roomStyleUpdated: 'Đã cập nhật phong cách phòng.',
+      customModelAdded: 'Đã tải và đặt mô hình 3D vào phòng.',
+      snapshotDownloaded: 'Đã tải ảnh chụp 3D PNG.',
+      snapshotCopied: 'Đã sao chép ảnh chụp 3D.',
     },
     confirmations: {
       deleteVariant: 'Xóa phương án này khỏi bản vẽ?',
@@ -598,7 +770,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
   en: {
     app: {
       brand: 'room.exe',
-      pageTitle: 'room.exe | 2D room layout planner to scale',
+      pageTitle: 'room.exe | 3D anime room builder to scale',
       modeRoom: 'Room',
       modeDesk: 'Desk',
     },
@@ -648,10 +820,16 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       budget: 'Budget',
       share: 'Share',
       exportPng: 'Export PNG',
+      snapshot3d: '3D snapshot',
       shortcuts: 'Shortcuts',
     },
     catalog: {
       title: 'Furniture',
+      furnitureTab: 'Furniture',
+      finishesTab: 'Floor & Walls',
+      upload3dTab: 'Upload 3D (.glb)',
+      collapseDrawer: 'Collapse catalog',
+      expandDrawer: 'Open catalog',
       searchPlaceholder: 'Search bed, desk, wardrobe...',
       allCategories: 'All',
       noResults: 'No matching furniture found.',
@@ -666,9 +844,51 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       customNamePlaceholder: 'e.g. Corner shelf, air purifier',
       customWidthLabel: 'Width',
       customDepthLabel: 'Depth',
+      customHeightLabel: 'Height',
       customColorLabel: 'Fill color',
       addCustomItem: 'Add to room',
       defaultCustomLabel: 'Custom item',
+    },
+    finishes: {
+      roomStyleSection: 'Room finishes',
+      floorFinishLabel: 'Floor finish',
+      wallFinishLabel: 'Wall finish',
+      openingsLabel: 'Openings',
+    },
+    customModel: {
+      title: 'Upload 3D model (.glb)',
+      uploadButton: 'Choose 3D file',
+      dropzoneHint: 'Drop a .glb or .gltf file here, or click to browse',
+      supportedFormats: 'Supports .glb, .gltf <= 25 MB',
+      modelNameLabel: 'Model name',
+      modelNamePlaceholder: 'e.g. Floor lamp, camera shelf',
+      widthLabel: 'Width',
+      depthLabel: 'Depth',
+      heightLabel: 'Height',
+      placeInRoom: 'Place in room',
+      uploading: 'Loading 3D model...',
+      replaceFile: 'Choose another file',
+      libraryTitle: 'Uploaded models in this session',
+      emptyLibrary: 'No custom 3D models uploaded yet.',
+      errorWrongFileType: 'Unsupported file type. Please choose a .glb or .gltf file.',
+      errorFileTooLarge: 'File exceeds 25 MB. Please choose a smaller model.',
+      errorLoadFailed: 'Could not load this 3D model. The file may be corrupted or missing embedded assets.',
+      localOnlyNotice: 'Uploaded 3D models stay local to this browser and are not embedded in shared links.',
+      missingLocalModel: 'Local 3D model not found on this device',
+    },
+    quickSwap: {
+      title: 'Quick swap',
+      styleVariantLabel: 'Change style',
+      sameCategoryLabel: 'Swap similar item',
+      colorLabel: 'Color',
+      detailsAndSize: 'Details & size',
+      heightLabel: 'Height',
+      deselect: 'Deselect',
+      rotate90: 'Rotate 90°',
+      duplicate: 'Duplicate',
+      delete: 'Delete',
+      lock: 'Lock',
+      unlock: 'Unlock',
     },
     inspector: {
       title: 'Inspector',
@@ -688,6 +908,8 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       nameLabel: 'Label',
       widthLabel: 'Width',
       depthLabel: 'Depth',
+      heightLabel: 'Height',
+      styleVariantLabel: 'Design style',
       rotationLabel: 'Rotation',
       rotate90: 'Rotate 90°',
       positionLabel: 'Position',
@@ -824,6 +1046,12 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     exportModal: {
       title: 'Export PNG floor plan',
       subtitle: 'Render a crisp high-resolution image with dimensions for sharing or printing.',
+      title3d: '3D snapshot',
+      subtitle3d: 'Save the current 3D view as a crisp image to share or keep.',
+      postcardFrame: 'Postcard frame',
+      showRoomInfo: 'Show room info',
+      captureButton: 'Take 3D snapshot',
+      previewAlt3d: '3D room snapshot preview',
       scaleLabel: 'Resolution',
       scale2x: '2x (Messaging & web)',
       scale3x: '3x (Print & zoom)',
@@ -839,6 +1067,29 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       exporting: 'Rendering image...',
       previewAlt: 'PNG floor plan preview',
       copyNotSupported: 'Clipboard image copy is not supported in this browser. Download the PNG instead.',
+    },
+    scene3d: {
+      loadingTitle: 'Building 3D room...',
+      loadingHint: 'Preparing lighting, furniture, and room scale',
+      dragHint: 'Drag furniture on the floor · Drag background to orbit 360°',
+      dragHintMobile: 'Tap items to select & drag · Drag background to orbit 360°',
+      lightingMoodLabel: 'Lighting',
+      lightingMoods: {
+        morning: 'Morning',
+        afternoon: 'Sunset',
+        night: 'Night',
+      },
+      cameraLabel: 'Camera',
+      cameraPresets: {
+        diorama: 'Diorama',
+        'eye-level': 'Eye level',
+        'top-down': 'Top down',
+      },
+      resetCamera: 'Reset camera',
+      toggleDimensions: 'Dimensions',
+      toggleIssues: 'Checks',
+      webglUnavailableTitle: 'WebGL 3D is unavailable',
+      webglUnavailableHint: 'Enable hardware acceleration or open in a modern browser to view the 3D room.',
     },
     canvas: {
       zoomIn: 'Zoom in',
@@ -876,6 +1127,10 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       fitToScreen: 'Fit plan to screen',
       pan: 'Pan canvas',
       disableSnap: 'Temporarily disable snap',
+      cameraDiorama: 'Diorama camera',
+      cameraEyeLevel: 'Eye-level camera',
+      cameraTopDown: 'Top-down camera',
+      cycleMood: 'Cycle Morning / Sunset / Night',
     },
     toasts: {
       linkCopied: 'Shareable layout link copied.',
@@ -901,6 +1156,12 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       csvCopied: 'Budget table copied as CSV.',
       copyFailed: 'Clipboard access was denied by the browser.',
       storageQuotaWarning: 'Browser storage is full. Changes could not be auto-saved.',
+      styleUpdated: 'Furniture style updated.',
+      itemSwapped: 'Swapped to new furniture model.',
+      roomStyleUpdated: 'Room finish updated.',
+      customModelAdded: '3D model loaded and placed in room.',
+      snapshotDownloaded: '3D snapshot downloaded.',
+      snapshotCopied: '3D snapshot copied to clipboard.',
     },
     confirmations: {
       deleteVariant: 'Remove this layout option from the project?',

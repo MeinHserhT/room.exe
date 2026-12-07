@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Locale } from '../lib/geometry/types';
+import type { CameraPreset, LightingMood, Locale } from '../lib/geometry/types';
 
 export const THEME_STORAGE_KEY = 'room-exe-theme';
 export const LOCALE_STORAGE_KEY = 'room-exe-locale';
@@ -10,6 +10,7 @@ export type ThemeMode = 'light' | 'dark';
 export type ActiveModal = null | 'room-config' | 'budget' | 'templates' | 'export';
 export type MobileSheet = null | 'catalog' | 'inspector' | 'menu';
 export type ToastKind = 'info' | 'success' | 'error';
+export type CatalogTab = 'furniture' | 'room' | 'upload';
 
 export interface PanOffset {
   x: number;
@@ -38,6 +39,11 @@ export interface UiStoreState {
   focusedIssueId: string | null;
   mobileSheet: MobileSheet;
   toast: ToastMessage | null;
+  cameraPreset: CameraPreset;
+  cameraResetCount: number;
+  leftDrawerOpen: boolean;
+  catalogTab: CatalogTab;
+  isDragging3D: boolean;
 }
 
 export interface UiStoreActions {
@@ -55,11 +61,18 @@ export interface UiStoreActions {
   hydratePreferences: () => void;
   setTheme: (theme: ThemeMode) => void;
   toggleTheme: () => void;
+  syncThemeFromLightingMood: (mood: LightingMood) => void;
   setActiveModal: (modal: ActiveModal) => void;
   setFocusedIssueId: (issueId: string | null) => void;
   setMobileSheet: (sheet: MobileSheet) => void;
   showToast: (message: string, kind?: ToastKind) => void;
   clearToast: (id?: number) => void;
+  setCameraPreset: (preset: CameraPreset) => void;
+  requestCameraReset: () => void;
+  setLeftDrawerOpen: (open: boolean) => void;
+  toggleLeftDrawer: () => void;
+  setCatalogTab: (tab: CatalogTab) => void;
+  setIsDragging3D: (dragging: boolean) => void;
 }
 
 export type UiStore = UiStoreState & UiStoreActions;
@@ -183,6 +196,11 @@ export const useUiStore = create<UiStore>((set, get) => ({
   focusedIssueId: null,
   mobileSheet: null,
   toast: null,
+  cameraPreset: 'diorama',
+  cameraResetCount: 0,
+  leftDrawerOpen: true,
+  catalogTab: 'furniture',
+  isDragging3D: false,
 
   selectItem: (id) => {
     set({
@@ -268,6 +286,22 @@ export const useUiStore = create<UiStore>((set, get) => ({
     get().setTheme(next);
   },
 
+  syncThemeFromLightingMood: (mood) => {
+    const nextTheme: ThemeMode = mood === 'night' ? 'dark' : 'light';
+    if (get().theme === nextTheme) {
+      if (
+        typeof document !== 'undefined' &&
+        document.documentElement.dataset.theme !== nextTheme
+      ) {
+        applyThemeToDom(nextTheme, false);
+      }
+      return;
+    }
+    persistStorage(THEME_STORAGE_KEY, nextTheme);
+    applyThemeToDom(nextTheme, true);
+    set({ theme: nextTheme });
+  },
+
   setActiveModal: (activeModal) => {
     set({ activeModal });
   },
@@ -298,5 +332,29 @@ export const useUiStore = create<UiStore>((set, get) => ({
       }
       return { toast: null };
     });
+  },
+
+  setCameraPreset: (cameraPreset) => {
+    set({ cameraPreset });
+  },
+
+  requestCameraReset: () => {
+    set((state) => ({ cameraResetCount: state.cameraResetCount + 1 }));
+  },
+
+  setLeftDrawerOpen: (leftDrawerOpen) => {
+    set({ leftDrawerOpen });
+  },
+
+  toggleLeftDrawer: () => {
+    set((state) => ({ leftDrawerOpen: !state.leftDrawerOpen }));
+  },
+
+  setCatalogTab: (catalogTab) => {
+    set({ catalogTab });
+  },
+
+  setIsDragging3D: (isDragging3D) => {
+    set({ isDragging3D });
   },
 }));

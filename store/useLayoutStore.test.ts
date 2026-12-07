@@ -1,7 +1,9 @@
 import { beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import type { PlacedItem } from '../lib/geometry/types';
+import type { CatalogPreset, PlacedItem } from '../lib/geometry/types';
+import { getItemCenter } from '../lib/geometry/bounds';
 import {
+  DEFAULT_ROOM_STYLE,
   MAX_HISTORY,
   MAX_VARIANTS,
   STORAGE_KEY,
@@ -11,6 +13,7 @@ import {
   loadPersistedProject,
   useLayoutStore,
 } from './useLayoutStore';
+import { useUiStore } from './useUiStore';
 
 function createBaseItem(overrides: Partial<Omit<PlacedItem, 'id'>> = {}): Omit<PlacedItem, 'id'> {
   return {
@@ -390,5 +393,244 @@ describe('useLayoutStore', () => {
     assert.equal(openingsAfterRect.length, 1);
     assert.equal(openingsAfterRect[0]?.wall, 'bottom');
     assert.ok((openingsAfterRect[0]?.offset ?? 0) + (openingsAfterRect[0]?.width ?? 0) <= 200);
+  });
+
+  it('updates roomStyle immutably with DEFAULT_ROOM_STYLE initialization, undo/redo, and variant isolation', () => {
+    assert.deepEqual(DEFAULT_ROOM_STYLE, {
+      floorFinish: 'warm-oak',
+      wallFinish: 'washi-cream',
+      lightingMood: 'afternoon',
+    });
+
+    assert.equal(getActiveVariant(useLayoutStore.getState()).roomStyle, undefined);
+
+    // First update initializes missing fields from DEFAULT_ROOM_STYLE
+    useLayoutStore.getState().updateRoomStyle({ lightingMood: 'night' });
+    assert.deepEqual(getActiveVariant(useLayoutStore.getState()).roomStyle, {
+      floorFinish: 'warm-oak',
+      wallFinish: 'washi-cream',
+      lightingMood: 'night',
+    });
+    assert.equal(useLayoutStore.getState().past.length, 1);
+
+    // Redundant no-op update does not push duplicate history
+    useLayoutStore.getState().updateRoomStyle({ lightingMood: 'night' });
+    assert.equal(useLayoutStore.getState().past.length, 1);
+
+    const snapshotBeforeFloorChange = useLayoutStore.getState().project;
+    useLayoutStore.getState().updateRoomStyle({
+      floorFinish: 'tatami-mat',
+      wallFinish: 'sage-mist',
+    });
+    assert.deepEqual(getActiveVariant(useLayoutStore.getState()).roomStyle, {
+      floorFinish: 'tatami-mat',
+      wallFinish: 'sage-mist',
+      lightingMood: 'night',
+    });
+    assert.equal(snapshotBeforeFloorChange.variants[0]?.roomStyle?.floorFinish, 'warm-oak');
+
+    // Duplicate variant clones roomStyle with complete isolation
+    const origId = useLayoutStore.getState().project.activeVariantId;
+    const dupVarId = useLayoutStore.getState().duplicateActiveVariant('Phương án B');
+    assert.ok(dupVarId !== null);
+    useLayoutStore.getState().updateRoomStyle({ floorFinish: 'cream-tile' });
+    useLayoutStore.getState().switchVariant(origId);
+    assert.equal(getActiveVariant(useLayoutStore.getState()).roomStyle?.floorFinish, 'tatami-mat');
+
+    // Undo restores previous style cleanly
+    useLayoutStore.getState().undo();
+    assert.equal(getActiveVariant(useLayoutStore.getState()).roomStyle?.floorFinish, 'tatami-mat');
+    useLayoutStore.getState().undo();
+    useLayoutStore.getState().undo();
+    assert.equal(getActiveVariant(useLayoutStore.getState()).roomStyle?.floorFinish, 'warm-oak');
+  });
+
+  it('swaps item styleVariant in place with undo and preserves/clamps 3D item fields across CRUD', () => {
+    const itemId = useLayoutStore.getState().addItem(
+      createBaseItem({
+        styleVariant: 'wood-study',
+        height: 450, // clamped to 320
+        customModelId: 'glb-1234',
+        customModelName: 'lamp.glb',
+      }),
+    );
+
+    const added = getActiveVariant(useLayoutStore.getState()).items[0];
+    assert.ok(added);
+    assert.equal(added.styleVariant, 'wood-study');
+    assert.equal(added.height, 320);
+    assert.equal(added.customModelId, 'glb-1234');
+    assert.equal(added.customModelName, 'lamp.glb');
+
+    // previewUpdateItem clamps height to [2, 320] and preserves 3D metadata
+    useLayoutStore.getState().beginInteraction();
+    useLayoutStore.getState().previewUpdateItem(itemId, { height: 0.5 });
+    assert.equal(getActiveVariant(useLayoutStore.getState()).items[0]?.height, 2);
+    useLayoutStore.getState().commitInteraction();
+
+    // updateItem updates height safely
+    useLayoutStore.getState().updateItem(itemId, { height: 78 });
+    assert.equal(getActiveVariant(useLayoutStore.getState()).items[0]?.height, 78);
+
+    // duplicateItem preserves styleVariant, height, customModelId, customModelName
+    const dupId = useLayoutStore.getState().duplicateItem(itemId);
+    assert.ok(dupId !== null);
+    const dup = getActiveVariant(useLayoutStore.getState()).items.find((i) => i.id === dupId);
+    assert.ok(dup);
+    assert.equal(dup.styleVariant, 'wood-study');
+    assert.equal(dup.height, 78);
+    assert.equal(dup.customModelId, 'glb-1234');
+    assert.equal(dup.customModelName, 'lamp.glb');
+
+    // swapItemStyle updates styleVariant in place and pushes 1 undo snapshot
+    const pastBeforeSwap = useLayoutStore.getState().past.length;
+    useLayoutStore.getState().swapItemStyle(itemId, 'lofi-gaming');
+    assert.equal(
+      getActiveVariant(useLayoutStore.getState()).items.find((i) => i.id === itemId)?.styleVariant,
+      'lofi-gaming',
+    );
+    assert.equal(useLayoutStore.getState().past.length, pastBeforeSwap + 1);
+
+    // No-op same styleVariant does not push extra history
+    useLayoutStore.getState().swapItemStyle(itemId, 'lofi-gaming');
+    assert.equal(useLayoutStore.getState().past.length, pastBeforeSwap + 1);
+
+    // Undo reverts styleVariant back to 'wood-study'
+    useLayoutStore.getState().undo();
+    assert.equal(
+      getActiveVariant(useLayoutStore.getState()).items.find((i) => i.id === itemId)?.styleVariant,
+      'wood-study',
+    );
+  });
+
+  it('swaps item preset in place preserving center (cx, cy) and rotation, clamping near walls, and pushing 1 undo step', () => {
+    const itemId = useLayoutStore.getState().addItem(
+      createBaseItem({
+        presetId: 'desk-120',
+        category: 'work',
+        label: 'Bàn làm việc 1m2',
+        x: 110,
+        y: 120,
+        width: 120,
+        depth: 60,
+        height: 75,
+        rotation: 90,
+        styleVariant: 'wood-study',
+        customModelId: 'glb-custom',
+        customModelName: 'old.glb',
+        color: '#D4A373',
+      }),
+    );
+
+    const beforeItem = getActiveVariant(useLayoutStore.getState()).items[0]!;
+    const centerBefore = getItemCenter(beforeItem);
+
+    const nextPreset: CatalogPreset = {
+      id: 'desk-160',
+      mode: 'room',
+      category: 'work',
+      name: { vi: 'Bàn làm việc 1m6', en: '160cm Study Desk' },
+      defaultWidth: 160,
+      defaultDepth: 80,
+      defaultHeight: 76,
+      minWidth: 100,
+      minDepth: 55,
+      clearance: { front: 80 },
+      defaultColor: '#8B7355',
+      svgKind: 'desk',
+      styleVariants: [
+        { id: 'lofi-gaming', name: { vi: 'Góc lofi', en: 'Lofi Gaming' } },
+      ],
+      nonBlocking: false,
+    };
+
+    const pastBefore = useLayoutStore.getState().past.length;
+    useLayoutStore.getState().swapItemPreset(itemId, nextPreset, 'en');
+
+    const afterItem = getActiveVariant(useLayoutStore.getState()).items[0]!;
+    const centerAfter = getItemCenter(afterItem);
+
+    assert.equal(useLayoutStore.getState().past.length, pastBefore + 1);
+    assert.equal(afterItem.presetId, 'desk-160');
+    assert.equal(afterItem.category, 'work');
+    assert.equal(afterItem.label, '160cm Study Desk');
+    assert.equal(afterItem.width, 160);
+    assert.equal(afterItem.depth, 80);
+    assert.equal(afterItem.height, 76);
+    assert.equal(afterItem.rotation, 90);
+    assert.deepEqual(afterItem.clearance, { front: 80 });
+    assert.equal(afterItem.nonBlocking, false);
+    assert.equal(afterItem.styleVariant, 'lofi-gaming');
+    assert.equal(afterItem.color, '#D4A373');
+    assert.equal(afterItem.customModelId, undefined);
+    assert.equal(afterItem.customModelName, undefined);
+    assert.deepEqual(centerAfter, centerBefore);
+
+    // Undo restores the original preset, dimensions, and coordinates in 1 step
+    useLayoutStore.getState().undo();
+    const undoneItem = getActiveVariant(useLayoutStore.getState()).items[0]!;
+    assert.equal(undoneItem.presetId, 'desk-120');
+    assert.equal(undoneItem.width, 120);
+    assert.equal(undoneItem.depth, 60);
+    assert.equal(undoneItem.x, 110);
+    assert.equal(undoneItem.y, 120);
+    assert.equal(undoneItem.customModelId, 'glb-custom');
+
+    // Swapping an item flush against the left wall clamps cleanly inside the boundary
+    const wallItemId = useLayoutStore.getState().addItem(
+      createBaseItem({
+        x: 0,
+        y: 100,
+        width: 80,
+        depth: 60,
+        rotation: 0,
+      }),
+    );
+    useLayoutStore.getState().swapItemPreset(wallItemId, nextPreset, 'vi');
+    const clampedItem = getActiveVariant(useLayoutStore.getState()).items.find(
+      (i) => i.id === wallItemId,
+    )!;
+    assert.equal(clampedItem.x, 0);
+    assert.equal(clampedItem.label, 'Bàn làm việc 1m6');
+  });
+});
+
+describe('useUiStore 3D stage state', () => {
+  it('manages cameraPreset, cameraResetCount, leftDrawerOpen, catalogTab, isDragging3D, and syncThemeFromLightingMood', () => {
+    const ui = useUiStore.getState();
+    assert.equal(ui.cameraPreset, 'diorama');
+    assert.equal(ui.leftDrawerOpen, true);
+    assert.equal(ui.catalogTab, 'furniture');
+    assert.equal(ui.isDragging3D, false);
+
+    ui.setCameraPreset('eye-level');
+    assert.equal(useUiStore.getState().cameraPreset, 'eye-level');
+
+    const prevReset = useUiStore.getState().cameraResetCount;
+    ui.requestCameraReset();
+    assert.equal(useUiStore.getState().cameraResetCount, prevReset + 1);
+
+    ui.toggleLeftDrawer();
+    assert.equal(useUiStore.getState().leftDrawerOpen, false);
+    ui.setLeftDrawerOpen(true);
+    assert.equal(useUiStore.getState().leftDrawerOpen, true);
+
+    ui.setCatalogTab('upload');
+    assert.equal(useUiStore.getState().catalogTab, 'upload');
+
+    ui.setIsDragging3D(true);
+    assert.equal(useUiStore.getState().isDragging3D, true);
+    ui.setIsDragging3D(false);
+
+    ui.syncThemeFromLightingMood('night');
+    assert.equal(useUiStore.getState().theme, 'dark');
+    ui.syncThemeFromLightingMood('afternoon');
+    assert.equal(useUiStore.getState().theme, 'light');
+    ui.syncThemeFromLightingMood('morning');
+    assert.equal(useUiStore.getState().theme, 'light');
+
+    // Reset defaults for cleanliness
+    ui.setCameraPreset('diorama');
+    ui.setCatalogTab('furniture');
   });
 });

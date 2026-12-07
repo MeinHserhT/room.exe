@@ -9,6 +9,15 @@ import {
   sanitizeProductUrl,
   validateLayoutProject,
 } from './share';
+import {
+  MAX_CUSTOM_MODEL_BYTES,
+  deleteCustomModel,
+  getCustomModelUrl,
+  listCustomModels,
+  revokeAllCustomModelUrls,
+  saveCustomModelFile,
+  validateCustomModelFile,
+} from './custom-models';
 
 function makeSampleProject(itemCount = 20): LayoutProject {
   const items: PlacedItem[] = Array.from({ length: itemCount }, (_, index) => ({
@@ -316,5 +325,253 @@ describe('encodeProjectToHash / decodeProjectFromHash', () => {
       const hash = `#s=${compressToEncodedURIComponent(JSON.stringify(bad))}`;
       assert.equal(decodeProjectFromHash(hash), null);
     }
+  });
+
+  it('round-trips roomStyle, styleVariant, height, and customModel metadata while staying compatible with v1 payloads', () => {
+    const project = makeSampleProject(2);
+    const variant = project.variants[0]!;
+    variant.roomStyle = {
+      floorFinish: 'tatami-mat',
+      wallFinish: 'sage-mist',
+      lightingMood: 'night',
+    };
+    variant.items[0]!.styleVariant = 'japanese-low';
+    variant.items[0]!.height = 42;
+    variant.items[1]!.height = 145;
+    variant.items[1]!.customModelId = 'glb-abc12345';
+    variant.items[1]!.customModelName = 'cozy-lamp.glb';
+
+    const decoded = decodeProjectFromHash(encodeProjectToHash(project));
+    assert.ok(decoded !== null);
+    assert.deepEqual(decoded.variants[0]?.roomStyle, {
+      floorFinish: 'tatami-mat',
+      wallFinish: 'sage-mist',
+      lightingMood: 'night',
+    });
+    assert.equal(decoded.variants[0]?.items[0]?.styleVariant, 'japanese-low');
+    assert.equal(decoded.variants[0]?.items[0]?.height, 42);
+    assert.equal(decoded.variants[0]?.items[1]?.height, 145);
+    assert.equal(decoded.variants[0]?.items[1]?.customModelId, 'glb-abc12345');
+    assert.equal(decoded.variants[0]?.items[1]?.customModelName, 'cozy-lamp.glb');
+
+    // Partial roomStyle fills safe defaults for missing sub-fields
+    const partialStylePayload = {
+      ...makeSampleProject(1),
+      variants: [
+        {
+          ...makeSampleProject(1).variants[0]!,
+          roomStyle: { lightingMood: 'morning' },
+        },
+      ],
+    };
+    const decodedPartial = validateLayoutProject(partialStylePayload);
+    assert.ok(decodedPartial !== null);
+    assert.deepEqual(decodedPartial.variants[0]?.roomStyle, {
+      floorFinish: 'warm-oak',
+      wallFinish: 'washi-cream',
+      lightingMood: 'morning',
+    });
+
+    // Legacy v1 project omitting roomStyle, styleVariant, and height still validates cleanly
+    const legacyV1 = makeSampleProject(1);
+    const decodedV1 = validateLayoutProject(legacyV1);
+    assert.ok(decodedV1 !== null);
+    assert.equal(decodedV1.variants[0]?.roomStyle, undefined);
+    assert.equal(decodedV1.variants[0]?.items[0]?.styleVariant, undefined);
+    assert.equal(decodedV1.variants[0]?.items[0]?.height, undefined);
+  });
+
+  it('rejects invalid roomStyle unions, out-of-range item height, and overlong 3D strings', () => {
+    const base = makeSampleProject(1);
+
+    const invalid3DCases: unknown[] = [
+      // Invalid floorFinish
+      {
+        ...base,
+        variants: [
+          {
+            ...base.variants[0],
+            roomStyle: {
+              floorFinish: 'marble-gold',
+              wallFinish: 'washi-cream',
+              lightingMood: 'afternoon',
+            },
+          },
+        ],
+      },
+      // Invalid wallFinish
+      {
+        ...base,
+        variants: [
+          {
+            ...base.variants[0],
+            roomStyle: {
+              floorFinish: 'warm-oak',
+              wallFinish: 'neon-pink',
+              lightingMood: 'afternoon',
+            },
+          },
+        ],
+      },
+      // Invalid lightingMood
+      {
+        ...base,
+        variants: [
+          {
+            ...base.variants[0],
+            roomStyle: {
+              floorFinish: 'warm-oak',
+              wallFinish: 'washi-cream',
+              lightingMood: 'midnight-disco',
+            },
+          },
+        ],
+      },
+      // Non-object roomStyle
+      {
+        ...base,
+        variants: [{ ...base.variants[0], roomStyle: 'warm-oak' }],
+      },
+      // Item height below 2 cm
+      {
+        ...base,
+        variants: [
+          {
+            ...base.variants[0],
+            items: [{ ...base.variants[0]!.items[0], height: 1.5 }],
+          },
+        ],
+      },
+      // Item height above 320 cm
+      {
+        ...base,
+        variants: [
+          {
+            ...base.variants[0],
+            items: [{ ...base.variants[0]!.items[0], height: 321 }],
+          },
+        ],
+      },
+      // styleVariant exceeding 64 chars
+      {
+        ...base,
+        variants: [
+          {
+            ...base.variants[0],
+            items: [{ ...base.variants[0]!.items[0], styleVariant: 'x'.repeat(65) }],
+          },
+        ],
+      },
+      // Empty customModelId
+      {
+        ...base,
+        variants: [
+          {
+            ...base.variants[0],
+            items: [{ ...base.variants[0]!.items[0], customModelId: '   ' }],
+          },
+        ],
+      },
+      // customModelId exceeding 80 chars
+      {
+        ...base,
+        variants: [
+          {
+            ...base.variants[0],
+            items: [{ ...base.variants[0]!.items[0], customModelId: 'm'.repeat(81) }],
+          },
+        ],
+      },
+      // customModelName exceeding 120 chars
+      {
+        ...base,
+        variants: [
+          {
+            ...base.variants[0],
+            items: [{ ...base.variants[0]!.items[0], customModelName: 'n'.repeat(121) }],
+          },
+        ],
+      },
+    ];
+
+    for (const bad of invalid3DCases) {
+      assert.equal(validateLayoutProject(bad), null);
+    }
+  });
+});
+
+describe('custom-models validation and fallback storage', () => {
+  it('validates .glb/.gltf extensions, non-empty size, and the 25 MB limit', () => {
+    assert.deepEqual(validateCustomModelFile({ name: 'sofa.glb', size: 1024 }), {
+      ok: true,
+    });
+    assert.deepEqual(validateCustomModelFile({ name: 'lamp.GLTF', size: 512 }), {
+      ok: true,
+    });
+    assert.deepEqual(
+      validateCustomModelFile({ name: 'exact-max.glb', size: MAX_CUSTOM_MODEL_BYTES }),
+      { ok: true },
+    );
+
+    assert.deepEqual(validateCustomModelFile({ name: 'model.obj', size: 1024 }), {
+      ok: false,
+      error: 'invalid-extension',
+    });
+    assert.deepEqual(validateCustomModelFile({ name: '.glb', size: 1024 }), {
+      ok: false,
+      error: 'invalid-extension',
+    });
+    assert.deepEqual(validateCustomModelFile({ name: '   ', size: 1024 }), {
+      ok: false,
+      error: 'invalid-extension',
+    });
+    assert.deepEqual(validateCustomModelFile({ name: 'empty.glb', size: 0 }), {
+      ok: false,
+      error: 'empty',
+    });
+    assert.deepEqual(validateCustomModelFile({ name: 'bad.glb', size: -10 }), {
+      ok: false,
+      error: 'empty',
+    });
+    assert.deepEqual(
+      validateCustomModelFile({ name: 'huge.glb', size: MAX_CUSTOM_MODEL_BYTES + 1 }),
+      { ok: false, error: 'too-large' },
+    );
+  });
+
+  it('saves, resolves, lists, revokes, and deletes custom models via in-memory fallback when IndexedDB is unavailable', async () => {
+    const payload = new Uint8Array([0x67, 0x6c, 0x54, 0x46, 0x02, 0x00, 0x00, 0x00]);
+    const file = new File([payload], 'anime-chair.glb', {
+      type: 'model/gltf-binary',
+    });
+
+    const { meta, objectUrl } = await saveCustomModelFile(file);
+    assert.ok(meta.id.startsWith('glb-'));
+    assert.equal(meta.name, 'anime-chair.glb');
+    assert.equal(meta.sizeBytes, payload.byteLength);
+    assert.ok(objectUrl.startsWith('blob:'));
+
+    // Immediate cache hit returns the exact cached object URL
+    const resolved = await getCustomModelUrl(meta.id);
+    assert.equal(resolved, objectUrl);
+
+    // Listing includes the stored model metadata
+    const listed = await listCustomModels();
+    assert.ok(listed.some((entry) => entry.id === meta.id && entry.name === 'anime-chair.glb'));
+
+    // Revoking object URLs clears cache while allowing re-hydration from memory store
+    revokeAllCustomModelUrls();
+    const rehydrated = await getCustomModelUrl(meta.id);
+    assert.ok(rehydrated !== null && rehydrated.startsWith('blob:'));
+    assert.notEqual(rehydrated, objectUrl);
+
+    // Deleting removes the model completely
+    await deleteCustomModel(meta.id);
+    assert.equal(await getCustomModelUrl(meta.id), null);
+    const listedAfterDelete = await listCustomModels();
+    assert.equal(
+      listedAfterDelete.some((entry) => entry.id === meta.id),
+      false,
+    );
   });
 });

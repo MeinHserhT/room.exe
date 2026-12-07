@@ -1,4 +1,8 @@
-import { createPlacedItemFromPreset, getPresetById } from './catalog';
+import {
+  DEFAULT_ROOM_STYLE,
+  createPlacedItemFromPreset,
+  getPresetById,
+} from './catalog';
 import type {
   BoundaryShape,
   CatalogPreset,
@@ -48,6 +52,9 @@ function placeAlignedItem(args: {
   rotation?: 0 | 90 | 180 | 270;
   width?: number;
   depth?: number;
+  height?: number;
+  color?: string;
+  styleVariant?: string;
   price?: number;
   clearance?: ItemClearance | null;
 }): PlacedItem {
@@ -74,6 +81,9 @@ function placeAlignedItem(args: {
     depth,
     rotation,
     locale: args.locale,
+    ...(args.height !== undefined ? { height: args.height } : {}),
+    ...(args.color !== undefined ? { color: args.color } : {}),
+    ...(args.styleVariant !== undefined ? { styleVariant: args.styleVariant } : {}),
     ...(args.price !== undefined ? { price: args.price } : {}),
     ...(args.clearance !== undefined ? { clearance: args.clearance } : {}),
   });
@@ -118,12 +128,17 @@ function buildRentalRoom15m2(locale: Locale): LayoutProject {
     },
   ];
 
-  // Option A: Bed in top-left, desk & chair on right wall, fridge + wardrobe along left/bottom-left.
+  // Option A: Golden-hour anime studio with low Japanese bed, lofi desk, cozy cushion chair, and warm oak finishes.
   const variantA: LayoutVariant = {
     id: 'var-a',
     label: locale === 'vi' ? 'Phương án A' : 'Option A',
     boundary: { ...boundary },
     openings: makeSharedOpenings('a'),
+    roomStyle: {
+      floorFinish: 'warm-oak',
+      wallFinish: 'washi-cream',
+      lightingMood: 'afternoon',
+    },
     items: [
       placeAlignedItem({
         id: 'a-rug',
@@ -133,6 +148,9 @@ function buildRentalRoom15m2(locale: Locale): LayoutProject {
         vy: 120,
         width: 140,
         depth: 200,
+        height: 2,
+        color: '#E6B8B8',
+        styleVariant: 'woven-border',
         price: 750_000,
       }),
       placeAlignedItem({
@@ -142,6 +160,9 @@ function buildRentalRoom15m2(locale: Locale): LayoutProject {
         vx: 0,
         vy: 0,
         rotation: 0,
+        height: 82,
+        color: '#6D82A8',
+        styleVariant: 'japanese-low',
         price: 3_200_000,
       }),
       placeAlignedItem({
@@ -151,6 +172,9 @@ function buildRentalRoom15m2(locale: Locale): LayoutProject {
         vx: 160,
         vy: 0,
         rotation: 0,
+        height: 52,
+        color: '#D9A875',
+        styleVariant: 'wooden-lamp',
         price: 650_000,
       }),
       placeAlignedItem({
@@ -160,6 +184,9 @@ function buildRentalRoom15m2(locale: Locale): LayoutProject {
         vx: 290,
         vy: 100,
         rotation: 90,
+        height: 75,
+        color: '#D9A875',
+        styleVariant: 'lofi-gaming',
         price: 1_450_000,
         clearance: null, // Physical chair occupies the sitting area in front of desk
       }),
@@ -170,6 +197,9 @@ function buildRentalRoom15m2(locale: Locale): LayoutProject {
         vx: 225,
         vy: 125,
         rotation: 270,
+        height: 88,
+        color: '#D2856D',
+        styleVariant: 'cozy-cushion',
         price: 1_600_000,
       }),
       placeAlignedItem({
@@ -179,6 +209,9 @@ function buildRentalRoom15m2(locale: Locale): LayoutProject {
         vx: 0,
         vy: 265,
         rotation: 270,
+        height: 172,
+        color: '#F2E9DC',
+        styleVariant: 'retro-round',
         price: 3_900_000,
       }),
       placeAlignedItem({
@@ -188,17 +221,25 @@ function buildRentalRoom15m2(locale: Locale): LayoutProject {
         vx: 0,
         vy: 390,
         rotation: 180,
+        height: 200,
+        color: '#D9A875',
+        styleVariant: 'oak-slatted',
         price: 2_800_000,
       }),
     ],
   };
 
-  // Option B: Desk directly under top window, wardrobe in top-left, bed rotated in bottom-left, open center walkway.
+  // Option B: Bright morning studio with herringbone birch, sage walls, floating-shelf desk, and Nordic oak bed.
   const variantB: LayoutVariant = {
     id: 'var-b',
     label: locale === 'vi' ? 'Phương án B' : 'Option B',
     boundary: { ...boundary },
     openings: makeSharedOpenings('b'),
+    roomStyle: {
+      floorFinish: 'herringbone-birch',
+      wallFinish: 'sage-mist',
+      lightingMood: 'morning',
+    },
     items: [
       placeAlignedItem({
         id: 'b-rug',
@@ -208,6 +249,9 @@ function buildRentalRoom15m2(locale: Locale): LayoutProject {
         vy: 120,
         width: 150,
         depth: 180,
+        height: 2,
+        color: '#F2E9DC',
+        styleVariant: 'checkered-retro',
         price: 750_000,
       }),
       placeAlignedItem({
@@ -217,6 +261,9 @@ function buildRentalRoom15m2(locale: Locale): LayoutProject {
         vx: 0,
         vy: 0,
         rotation: 270,
+        height: 200,
+        color: '#F2E9DC',
+        styleVariant: 'pastel-panel',
         price: 2_800_000,
       }),
       placeAlignedItem({
@@ -226,6 +273,9 @@ function buildRentalRoom15m2(locale: Locale): LayoutProject {
         vx: 210,
         vy: 0,
         rotation: 0,
+        height: 75,
+        color: '#D9A875',
+        styleVariant: 'floating-shelf',
         price: 1_650_000,
         clearance: null, // Physical chair occupies the sitting area in front of desk
       }),
@@ -236,6 +286,9 @@ function buildRentalRoom15m2(locale: Locale): LayoutProject {
         vx: 220,
         vy: 70,
         rotation: 180,
+        height: 92,
+        color: '#4A4E61',
+        styleVariant: 'ergo-mesh',
         price: 1_600_000,
       }),
       placeAlignedItem({
@@ -245,6 +298,9 @@ function buildRentalRoom15m2(locale: Locale): LayoutProject {
         vx: 285,
         vy: 205,
         rotation: 90,
+        height: 175,
+        color: '#8EA88E',
+        styleVariant: 'modern-tall',
         price: 3_900_000,
       }),
       placeAlignedItem({
@@ -254,6 +310,9 @@ function buildRentalRoom15m2(locale: Locale): LayoutProject {
         vx: 0,
         vy: 245,
         rotation: 270,
+        height: 50,
+        color: '#D9A875',
+        styleVariant: 'rattan-round',
         price: 650_000,
       }),
       placeAlignedItem({
@@ -263,6 +322,9 @@ function buildRentalRoom15m2(locale: Locale): LayoutProject {
         vx: 0,
         vy: 290,
         rotation: 270,
+        height: 88,
+        color: '#8EA88E',
+        styleVariant: 'nordic-oak',
         price: 3_200_000,
       }),
     ],
@@ -326,6 +388,11 @@ function buildLShapeBedroom(locale: Locale): LayoutProject {
         width: 15,
       },
     ],
+    roomStyle: {
+      floorFinish: 'walnut-plank',
+      wallFinish: 'sunlit-peach',
+      lightingMood: 'afternoon',
+    },
     items: [
       placeAlignedItem({
         id: 'l-rug',
@@ -335,6 +402,9 @@ function buildLShapeBedroom(locale: Locale): LayoutProject {
         vy: 180,
         width: 140,
         depth: 200,
+        height: 2,
+        color: '#F2E9DC',
+        styleVariant: 'round-fluffy',
         price: 750_000,
       }),
       placeAlignedItem({
@@ -344,6 +414,9 @@ function buildLShapeBedroom(locale: Locale): LayoutProject {
         vx: 0,
         vy: 0,
         rotation: 0,
+        height: 75,
+        color: '#7C5C48',
+        styleVariant: 'wood-study',
         price: 1_650_000,
         clearance: null, // Physical chair occupies the sitting area in front of desk
       }),
@@ -354,6 +427,9 @@ function buildLShapeBedroom(locale: Locale): LayoutProject {
         vx: 65,
         vy: 70,
         rotation: 180,
+        height: 86,
+        color: '#D2856D',
+        styleVariant: 'wood-cafe',
         price: 1_600_000,
       }),
       placeAlignedItem({
@@ -363,6 +439,9 @@ function buildLShapeBedroom(locale: Locale): LayoutProject {
         vx: 240,
         vy: 140,
         rotation: 0,
+        height: 200,
+        color: '#7C5C48',
+        styleVariant: 'glass-frame',
         price: 2_800_000,
       }),
       placeAlignedItem({
@@ -372,6 +451,9 @@ function buildLShapeBedroom(locale: Locale): LayoutProject {
         vx: 0,
         vy: 215,
         rotation: 270,
+        height: 52,
+        color: '#7C5C48',
+        styleVariant: 'wooden-lamp',
         price: 650_000,
       }),
       placeAlignedItem({
@@ -381,6 +463,9 @@ function buildLShapeBedroom(locale: Locale): LayoutProject {
         vx: 0,
         vy: 260,
         rotation: 270,
+        height: 195,
+        color: '#D2856D',
+        styleVariant: 'cozy-canopy',
         price: 3_200_000,
       }),
     ],
@@ -434,6 +519,7 @@ function buildEmptyRoom(locale: Locale): LayoutProject {
         width: 15,
       },
     ],
+    roomStyle: { ...DEFAULT_ROOM_STYLE },
     items: [],
   };
 

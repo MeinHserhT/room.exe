@@ -8,11 +8,15 @@ import type {
   Currency,
   DisplayUnit,
   DoorSwing,
+  FloorFinishId,
   ItemClearance,
   LayoutProject,
   LayoutVariant,
+  LightingMood,
   OpeningKind,
   PlacedItem,
+  RoomStyle,
+  WallFinishId,
   WallOpening,
   WallSide,
   WorkspaceMode,
@@ -25,6 +29,11 @@ const MAX_ITEMS_PER_VARIANT = 500;
 const MAX_OPENINGS_PER_VARIANT = 100;
 export const MAX_BOUNDARY_CM = 2000;
 export const MAX_ITEM_DIM_CM = 2000;
+export const MIN_ITEM_HEIGHT_CM = 2;
+export const MAX_ITEM_HEIGHT_CM = 320;
+const MAX_STYLE_VARIANT_LENGTH = 64;
+const MAX_CUSTOM_MODEL_ID_LENGTH = 80;
+const MAX_CUSTOM_MODEL_NAME_LENGTH = 120;
 const MAX_COORD_CM = 10_000;
 const MAX_CLEARANCE_CM = 500;
 const MAX_PRICE = 1_000_000_000_000;
@@ -47,6 +56,25 @@ const VALID_DOOR_SWINGS = new Set<DoorSwing>([
   'in-right',
   'out-left',
   'out-right',
+]);
+const VALID_FLOOR_FINISHES = new Set<FloorFinishId>([
+  'warm-oak',
+  'herringbone-birch',
+  'tatami-mat',
+  'cream-tile',
+  'walnut-plank',
+]);
+const VALID_WALL_FINISHES = new Set<WallFinishId>([
+  'washi-cream',
+  'sunlit-peach',
+  'sage-mist',
+  'sky-plaster',
+  'soft-slate',
+]);
+const VALID_LIGHTING_MOODS = new Set<LightingMood>([
+  'morning',
+  'afternoon',
+  'night',
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -210,6 +238,49 @@ function validateClearance(input: unknown): ItemClearance | null {
   return clearance;
 }
 
+function validateRoomStyle(input: unknown): RoomStyle | null {
+  if (!isRecord(input)) return null;
+
+  let floorFinish: FloorFinishId = 'warm-oak';
+  if (input.floorFinish !== undefined) {
+    if (
+      typeof input.floorFinish !== 'string' ||
+      !VALID_FLOOR_FINISHES.has(input.floorFinish as FloorFinishId)
+    ) {
+      return null;
+    }
+    floorFinish = input.floorFinish as FloorFinishId;
+  }
+
+  let wallFinish: WallFinishId = 'washi-cream';
+  if (input.wallFinish !== undefined) {
+    if (
+      typeof input.wallFinish !== 'string' ||
+      !VALID_WALL_FINISHES.has(input.wallFinish as WallFinishId)
+    ) {
+      return null;
+    }
+    wallFinish = input.wallFinish as WallFinishId;
+  }
+
+  let lightingMood: LightingMood = 'afternoon';
+  if (input.lightingMood !== undefined) {
+    if (
+      typeof input.lightingMood !== 'string' ||
+      !VALID_LIGHTING_MOODS.has(input.lightingMood as LightingMood)
+    ) {
+      return null;
+    }
+    lightingMood = input.lightingMood as LightingMood;
+  }
+
+  return {
+    floorFinish,
+    wallFinish,
+    lightingMood,
+  };
+}
+
 function validatePlacedItem(input: unknown): PlacedItem | null {
   if (!isRecord(input)) return null;
   if (
@@ -248,6 +319,44 @@ function validatePlacedItem(input: unknown): PlacedItem | null {
     rotation: normalizeDegrees(input.rotation),
     color: input.color,
   };
+
+  if (input.height !== undefined) {
+    if (
+      !isFiniteNumber(input.height) ||
+      input.height < MIN_ITEM_HEIGHT_CM ||
+      input.height > MAX_ITEM_HEIGHT_CM
+    ) {
+      return null;
+    }
+    item.height = input.height;
+  }
+
+  if (input.styleVariant !== undefined) {
+    if (typeof input.styleVariant !== 'string') return null;
+    const trimmed = input.styleVariant.trim();
+    if (trimmed.length === 0 || trimmed.length > MAX_STYLE_VARIANT_LENGTH) {
+      return null;
+    }
+    item.styleVariant = trimmed;
+  }
+
+  if (input.customModelId !== undefined) {
+    if (typeof input.customModelId !== 'string') return null;
+    const trimmed = input.customModelId.trim();
+    if (trimmed.length === 0 || trimmed.length > MAX_CUSTOM_MODEL_ID_LENGTH) {
+      return null;
+    }
+    item.customModelId = trimmed;
+  }
+
+  if (input.customModelName !== undefined) {
+    if (typeof input.customModelName !== 'string') return null;
+    const trimmed = input.customModelName.trim();
+    if (trimmed.length === 0 || trimmed.length > MAX_CUSTOM_MODEL_NAME_LENGTH) {
+      return null;
+    }
+    item.customModelName = trimmed;
+  }
 
   if (input.clearance !== undefined) {
     const clearance = validateClearance(input.clearance);
@@ -323,13 +432,21 @@ function validateVariant(input: unknown): LayoutVariant | null {
     items.push(item);
   }
 
-  return {
+  const variant: LayoutVariant = {
     id: input.id,
     label: input.label,
     boundary,
     openings,
     items,
   };
+
+  if (input.roomStyle !== undefined) {
+    const roomStyle = validateRoomStyle(input.roomStyle);
+    if (!roomStyle) return null;
+    variant.roomStyle = roomStyle;
+  }
+
+  return variant;
 }
 
 /**
