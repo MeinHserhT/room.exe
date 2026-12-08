@@ -34,14 +34,13 @@ import {
   type CustomModelMeta,
 } from '@/lib/custom-models';
 import {
-  GRID_CELL_CM,
+  BASE_GRID_CM,
   clampOpeningOffset,
   findNearestValidTilePlacement,
-  formatTileDimensions,
   getBoundaryRects,
   getItemEffectiveTileSize,
   getWallSegments,
-  quantizeSizeToGrid,
+  quantizeCmToStep,
 } from '@/lib/geometry';
 import type {
   CatalogPreset,
@@ -68,10 +67,8 @@ export interface CatalogDrawerContentProps {
   onAfterAdd?: () => void;
 }
 
-const MIN_CUSTOM_DIM_CELLS = 1;
-const MAX_CUSTOM_DIM_CELLS = 24;
-const MIN_CUSTOM_DIM_CM = MIN_CUSTOM_DIM_CELLS * GRID_CELL_CM;
-const MAX_CUSTOM_DIM_CM = MAX_CUSTOM_DIM_CELLS * GRID_CELL_CM;
+const MIN_CUSTOM_DIM_CM = 20;
+const MAX_CUSTOM_DIM_CM = 500;
 
 function parseSafeCustomCm(raw: string, unit: DisplayUnit): number | null {
   const trimmed = raw.trim();
@@ -85,7 +82,12 @@ function parseSafeCustomCm(raw: string, unit: DisplayUnit): number | null {
 
 function clampCustomDim(cm: number | null, fallback: number): number {
   const source = cm === null || !Number.isFinite(cm) || cm <= 0 ? fallback : cm;
-  return quantizeSizeToGrid(source, MIN_CUSTOM_DIM_CELLS, MAX_CUSTOM_DIM_CELLS);
+  return quantizeCmToStep(
+    source,
+    BASE_GRID_CM,
+    MIN_CUSTOM_DIM_CM,
+    MAX_CUSTOM_DIM_CM,
+  );
 }
 
 function clampCustomHeight(cm: number | null, fallback: number): number {
@@ -166,7 +168,7 @@ export function CatalogDrawerContent({
   // Tab 1: Furniture search
   const [query, setQuery] = useState('');
 
-  // Tab 3: Upload .glb/.gltf state (defaults quantized to 25 cm tile multiples)
+  // Tab 3: Upload .glb/.gltf state (defaults quantized to 5 cm grid multiples)
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [modelName, setModelName] = useState('');
@@ -184,7 +186,7 @@ export function CatalogDrawerContent({
   const [isDragOverDropzone, setIsDragOverDropzone] = useState(false);
   const [storedModels, setStoredModels] = useState<CustomModelMeta[]>([]);
 
-  // Tab 3: Custom box furniture state (defaults quantized to 25 cm tile multiples)
+  // Tab 3: Custom box furniture state (defaults quantized to 5 cm grid multiples)
   const [customBoxOpen, setCustomBoxOpen] = useState(false);
   const [customName, setCustomName] = useState('');
   const [customWidthInput, setCustomWidthInput] = useState(() =>
@@ -274,18 +276,31 @@ export function CatalogDrawerContent({
       r.width * r.height > best.width * best.height ? r : best,
     );
 
-    const quantizedW = quantizeSizeToGrid(width, 1, 80);
-    const quantizedD = quantizeSizeToGrid(depth, 1, 80);
-    const { effWidthCm, effDepthCm } = getItemEffectiveTileSize({
-      width: quantizedW,
-      depth: quantizedD,
-      rotation: 0,
-    });
+    const quantizedW = quantizeCmToStep(
+      width,
+      BASE_GRID_CM,
+      MIN_CUSTOM_DIM_CM,
+      MAX_CUSTOM_DIM_CM,
+    );
+    const quantizedD = quantizeCmToStep(
+      depth,
+      BASE_GRID_CM,
+      MIN_CUSTOM_DIM_CM,
+      MAX_CUSTOM_DIM_CM,
+    );
+    const { effWidthCm, effDepthCm } = getItemEffectiveTileSize(
+      {
+        width: quantizedW,
+        depth: quantizedD,
+        rotation: 0,
+      },
+      BASE_GRID_CM,
+    );
 
     const centerX = largest.x + largest.width / 2;
     const centerY = largest.y + largest.height / 2;
-    const preferredCol = Math.round((centerX - effWidthCm / 2) / GRID_CELL_CM);
-    const preferredRow = Math.round((centerY - effDepthCm / 2) / GRID_CELL_CM);
+    const preferredCol = Math.round((centerX - effWidthCm / 2) / BASE_GRID_CM);
+    const preferredRow = Math.round((centerY - effDepthCm / 2) / BASE_GRID_CM);
 
     return findNearestValidTilePlacement({
       item: {
@@ -300,12 +315,23 @@ export function CatalogDrawerContent({
       boundary: activeVariant.boundary,
       otherItems: activeVariant.items,
       openings: activeVariant.openings,
+      cellCm: BASE_GRID_CM,
     });
   };
 
   const handleAddPreset = (preset: CatalogPreset) => {
-    const quantizedW = quantizeSizeToGrid(preset.defaultWidth, 1, 80);
-    const quantizedD = quantizeSizeToGrid(preset.defaultDepth, 1, 80);
+    const quantizedW = quantizeCmToStep(
+      preset.defaultWidth,
+      BASE_GRID_CM,
+      MIN_CUSTOM_DIM_CM,
+      MAX_CUSTOM_DIM_CM,
+    );
+    const quantizedD = quantizeCmToStep(
+      preset.defaultDepth,
+      BASE_GRID_CM,
+      MIN_CUSTOM_DIM_CM,
+      MAX_CUSTOM_DIM_CM,
+    );
     const placement = findCenterTilePlacement(
       quantizedW,
       quantizedD,
@@ -722,14 +748,6 @@ export function CatalogDrawerContent({
                                 </span>
                               </span>
                               <span className="flex flex-wrap items-center gap-1.5 pl-5 text-[0.8125rem] leading-tight text-muted">
-                                <span className="font-mono font-medium tabular-nums text-accent">
-                                  {formatTileDimensions(
-                                    preset.defaultWidth,
-                                    preset.defaultDepth,
-                                    locale,
-                                  )}
-                                </span>
-                                <span aria-hidden="true">·</span>
                                 <span className="font-mono tabular-nums">
                                   {formatDimensions(
                                     preset.defaultWidth,
@@ -1009,7 +1027,7 @@ export function CatalogDrawerContent({
                         id="glb-model-width"
                         type={project.unit === 'metric' ? 'number' : 'text'}
                         inputMode="decimal"
-                        step={project.unit === 'metric' ? GRID_CELL_CM : undefined}
+                        step={project.unit === 'metric' ? BASE_GRID_CM : undefined}
                         min={project.unit === 'metric' ? MIN_CUSTOM_DIM_CM : undefined}
                         max={project.unit === 'metric' ? MAX_CUSTOM_DIM_CM : undefined}
                         value={modelWidthInput}
@@ -1031,7 +1049,7 @@ export function CatalogDrawerContent({
                         id="glb-model-depth"
                         type={project.unit === 'metric' ? 'number' : 'text'}
                         inputMode="decimal"
-                        step={project.unit === 'metric' ? GRID_CELL_CM : undefined}
+                        step={project.unit === 'metric' ? BASE_GRID_CM : undefined}
                         min={project.unit === 'metric' ? MIN_CUSTOM_DIM_CM : undefined}
                         max={project.unit === 'metric' ? MAX_CUSTOM_DIM_CM : undefined}
                         value={modelDepthInput}
@@ -1063,12 +1081,6 @@ export function CatalogDrawerContent({
                   <p className="flex items-center justify-between text-[0.8125rem] text-muted">
                     <span>{tr.tileGrid.footprintLabel}</span>
                     <span className="font-mono font-medium tabular-nums text-ink">
-                      {formatTileDimensions(
-                        previewModelWidthCm,
-                        previewModelDepthCm,
-                        locale,
-                      )}{' '}
-                      ·{' '}
                       {formatDimensions(
                         previewModelWidthCm,
                         previewModelDepthCm,
@@ -1216,7 +1228,7 @@ export function CatalogDrawerContent({
                           id="custom-item-width"
                           type={project.unit === 'metric' ? 'number' : 'text'}
                           inputMode="decimal"
-                          step={project.unit === 'metric' ? GRID_CELL_CM : undefined}
+                          step={project.unit === 'metric' ? BASE_GRID_CM : undefined}
                           min={project.unit === 'metric' ? MIN_CUSTOM_DIM_CM : undefined}
                           max={project.unit === 'metric' ? MAX_CUSTOM_DIM_CM : undefined}
                           value={customWidthInput}
@@ -1238,7 +1250,7 @@ export function CatalogDrawerContent({
                           id="custom-item-depth"
                           type={project.unit === 'metric' ? 'number' : 'text'}
                           inputMode="decimal"
-                          step={project.unit === 'metric' ? GRID_CELL_CM : undefined}
+                          step={project.unit === 'metric' ? BASE_GRID_CM : undefined}
                           min={project.unit === 'metric' ? MIN_CUSTOM_DIM_CM : undefined}
                           max={project.unit === 'metric' ? MAX_CUSTOM_DIM_CM : undefined}
                           value={customDepthInput}
@@ -1270,12 +1282,6 @@ export function CatalogDrawerContent({
                     <p className="flex items-center justify-between text-[0.8125rem] text-muted">
                       <span>{tr.tileGrid.footprintLabel}</span>
                       <span className="font-mono font-medium tabular-nums text-ink">
-                        {formatTileDimensions(
-                          previewCustomWidthCm,
-                          previewCustomDepthCm,
-                          locale,
-                        )}{' '}
-                        ·{' '}
                         {formatDimensions(
                           previewCustomWidthCm,
                           previewCustomDepthCm,

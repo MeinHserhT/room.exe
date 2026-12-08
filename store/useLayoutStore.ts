@@ -19,6 +19,7 @@ import type {
 import { getItemCenter } from '../lib/geometry/bounds';
 import { clampOpeningOffset, getWallSegments } from '../lib/geometry/polygon';
 import {
+  BASE_GRID_CM,
   GRID_CELL_CM,
   evaluateTilePlacement,
   findNearestValidTilePlacement,
@@ -26,7 +27,7 @@ import {
   itemToTileTopLeft,
   normalizeQuarterRotation,
   quantizeBoundaryToGrid,
-  quantizeSizeToGrid,
+  quantizeCmToStep,
 } from '../lib/geometry/tileGrid';
 import {
   MAX_BOUNDARY_CM,
@@ -47,8 +48,10 @@ export const DEFAULT_ROOM_STYLE: RoomStyle = {
 };
 
 const SAVE_DEBOUNCE_MS = 300;
-const ROTATE_SLIDE_MAX_RADIUS = 4;
-const RESIZE_SLIDE_MAX_RADIUS = 4;
+const MIN_ITEM_DIM_CM = 20;
+const ROTATE_SLIDE_MAX_RADIUS = Math.round(100 / BASE_GRID_CM);
+const RESIZE_SLIDE_MAX_RADIUS = Math.round(100 / BASE_GRID_CM);
+const DUPLICATE_OFFSET_CELLS = Math.round(GRID_CELL_CM / BASE_GRID_CM);
 const MAX_COORD_CM = 10_000;
 const MAX_CLEARANCE_CM = 500;
 const MAX_PRICE = 1_000_000_000_000;
@@ -902,10 +905,20 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
             patch.rotation !== undefined && Number.isFinite(patch.rotation);
 
           if (hasValidWidth) {
-            next.width = quantizeSizeToGrid(patch.width!, 1, 80);
+            next.width = quantizeCmToStep(
+              patch.width!,
+              BASE_GRID_CM,
+              MIN_ITEM_DIM_CM,
+              MAX_ITEM_DIM_CM,
+            );
           }
           if (hasValidDepth) {
-            next.depth = quantizeSizeToGrid(patch.depth!, 1, 80);
+            next.depth = quantizeCmToStep(
+              patch.depth!,
+              BASE_GRID_CM,
+              MIN_ITEM_DIM_CM,
+              MAX_ITEM_DIM_CM,
+            );
           }
           if (hasValidRotation) {
             next.rotation = normalizeQuarterRotation(patch.rotation!);
@@ -932,10 +945,10 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
               const prevCenter = getItemCenter(target);
               const { effWidthCm, effDepthCm } = getItemEffectiveTileSize(next);
               preferredCol = Math.round(
-                (prevCenter.x - effWidthCm / 2) / GRID_CELL_CM,
+                (prevCenter.x - effWidthCm / 2) / BASE_GRID_CM,
               );
               preferredRow = Math.round(
-                (prevCenter.y - effDepthCm / 2) / GRID_CELL_CM,
+                (prevCenter.y - effDepthCm / 2) / BASE_GRID_CM,
               );
             } else {
               const currentTile = itemToTileTopLeft(target);
@@ -1030,19 +1043,21 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
 
           const prevCenter = getItemCenter(target);
           const nextRotation = normalizeQuarterRotation(target.rotation);
-          const nextWidth = quantizeSizeToGrid(
+          const nextWidth = quantizeCmToStep(
             Number.isFinite(nextPreset.defaultWidth)
               ? nextPreset.defaultWidth
               : target.width,
-            1,
-            80,
+            BASE_GRID_CM,
+            MIN_ITEM_DIM_CM,
+            MAX_ITEM_DIM_CM,
           );
-          const nextDepth = quantizeSizeToGrid(
+          const nextDepth = quantizeCmToStep(
             Number.isFinite(nextPreset.defaultDepth)
               ? nextPreset.defaultDepth
               : target.depth,
-            1,
-            80,
+            BASE_GRID_CM,
+            MIN_ITEM_DIM_CM,
+            MAX_ITEM_DIM_CM,
           );
           const { effWidthCm, effDepthCm } = getItemEffectiveTileSize({
             width: nextWidth,
@@ -1050,10 +1065,10 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
             rotation: nextRotation,
           });
           const preferredCol = Math.round(
-            (prevCenter.x - effWidthCm / 2) / GRID_CELL_CM,
+            (prevCenter.x - effWidthCm / 2) / BASE_GRID_CM,
           );
           const preferredRow = Math.round(
-            (prevCenter.y - effDepthCm / 2) / GRID_CELL_CM,
+            (prevCenter.y - effDepthCm / 2) / BASE_GRID_CM,
           );
 
           const placement = findNearestValidTilePlacement({
@@ -1187,8 +1202,8 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
         rotation: nextRotation,
         nonBlocking: source.nonBlocking,
       },
-      preferredCol: sourceTile.col + 1,
-      preferredRow: sourceTile.row + 1,
+      preferredCol: sourceTile.col + DUPLICATE_OFFSET_CELLS,
+      preferredRow: sourceTile.row + DUPLICATE_OFFSET_CELLS,
       boundary: active.boundary,
       otherItems: active.items,
       openings: active.openings,
@@ -1239,10 +1254,10 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
       rotation: nextRotation,
     });
     const preferredCol = Math.round(
-      (prevCenter.x - effWidthCm / 2) / GRID_CELL_CM,
+      (prevCenter.x - effWidthCm / 2) / BASE_GRID_CM,
     );
     const preferredRow = Math.round(
-      (prevCenter.y - effDepthCm / 2) / GRID_CELL_CM,
+      (prevCenter.y - effDepthCm / 2) / BASE_GRID_CM,
     );
 
     const evaluation = evaluateTilePlacement({
@@ -1327,11 +1342,11 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
     const dCol =
       dx === 0
         ? 0
-        : Math.sign(dx) * Math.max(1, Math.round(Math.abs(dx) / GRID_CELL_CM));
+        : Math.sign(dx) * Math.max(1, Math.round(Math.abs(dx) / BASE_GRID_CM));
     const dRow =
       dy === 0
         ? 0
-        : Math.sign(dy) * Math.max(1, Math.round(Math.abs(dy) / GRID_CELL_CM));
+        : Math.sign(dy) * Math.max(1, Math.round(Math.abs(dy) / BASE_GRID_CM));
 
     const currentTile = itemToTileTopLeft(target);
     const nextCol = currentTile.col + dCol;
