@@ -346,12 +346,24 @@ export function Room3DScene({
   const cameraOrbitStep = useUiStore((s) => s.cameraOrbitStep);
   const sceneTool = useUiStore((s) => s.sceneTool);
   const isDragging3D = useUiStore((s) => s.isDragging3D);
+  const draggingCatalogPresetId = useUiStore((s) => s.draggingCatalogPresetId);
 
   const tr = getTranslations(locale);
   const coord = useMemo(
     () => createRoomCoordSystem(activeVariant.boundary),
     [activeVariant.boundary]
   );
+  const roomWallPositions = useMemo(() => {
+    const wallSegs = getWallSegments(activeVariant.boundary);
+    return {
+      wallXs: Array.from(
+        new Set(wallSegs.filter((s) => s.orientation === 'vertical').map((s) => s.start.x))
+      ),
+      wallYs: Array.from(
+        new Set(wallSegs.filter((s) => s.orientation === 'horizontal').map((s) => s.start.y))
+      ),
+    };
+  }, [activeVariant.boundary]);
 
   // Track held Spacebar for temporary camera orbit override over furniture/openings
   const spaceHeldRef = useRef(false);
@@ -409,6 +421,7 @@ export function Room3DScene({
   const catalogNdcRef = useRef(new THREE.Vector2());
   const catalogHitRef = useRef(new THREE.Vector3());
   const lastCatalogCenterCmRef = useRef<{ x: number; y: number } | null>(null);
+  const lastCatalogPreviewKeyRef = useRef<string | null>(null);
 
   // Expose captureCanvasDataUrl handle to parent / ExportModal
   useEffect(() => {
@@ -438,25 +451,29 @@ export function Room3DScene({
   const [activeDrag, setActiveDrag] = useState<ActiveDrag3D | null>(null);
   const [snapGuides, setSnapGuides] = useState<SnapGuideLine[]>([]);
   const [tileDragPreview, setTileDragPreview] = useState<TileDragPreview | null>(null);
+  const [catalogTilePreview, setCatalogTilePreview] = useState<TileDragPreview | null>(null);
   const [hoverDraggable, setHoverDraggable] = useState(false);
   const [isCatalogDragOver, setIsCatalogDragOver] = useState(false);
   const [catalogDragFocusCm, setCatalogDragFocusCm] = useState<GridFocusBoxCm | null>(null);
   const [focusTarget, setFocusTarget] = useState<CameraFocusTarget | null>(null);
   const focusNonceRef = useRef(0);
 
-  // Ensure catalog drag spotlight always clears if user releases outside the canvas
+  // Ensure catalog drag spotlight & preview always clear if user releases outside the canvas
   useEffect(() => {
-    if (!isCatalogDragOver) return;
+    if (!isCatalogDragOver && !draggingCatalogPresetId) return;
     const clearCatalogDrag = () => {
       setIsCatalogDragOver(false);
       setCatalogDragFocusCm(null);
+      setCatalogTilePreview(null);
       lastCatalogCenterCmRef.current = null;
+      lastCatalogPreviewKeyRef.current = null;
+      useUiStore.getState().setDraggingCatalogPresetId(null);
     };
     window.addEventListener('dragend', clearCatalogDrag);
     return () => {
       window.removeEventListener('dragend', clearCatalogDrag);
     };
-  }, [isCatalogDragOver]);
+  }, [isCatalogDragOver, draggingCatalogPresetId]);
 
   // Map each item to its highest-priority spatial issue severity
   const itemIssueSeverityMap = useMemo(() => {
@@ -624,11 +641,13 @@ export function Room3DScene({
   // HTML5 Drag-and-Drop from CatalogDrawer onto the 3D floor plane
   const handleDragOver = useCallback(
     (e: DragEvent<HTMLDivElement>) => {
-      if (!e.dataTransfer.types.includes(PRESET_DRAG_MIME)) return;
+      const activePresetId = useUiStore.getState().draggingCatalogPresetId;
+      if (!e.dataTransfer.types.includes(PRESET_DRAG_MIME) && !activePresetId) return;
       e.preventDefault();
       e.dataTransfer.dropEffect = 'copy';
       setIsCatalogDragOver(true);
 
+      let targetCm: { x: number; y: number } | null = null;
       const gl = glRef.current;
       const camera = cameraRef.current;
       if (gl && camera) {
@@ -643,49 +662,115 @@ export function Room3DScene({
           raycaster.setFromCamera(ndc, camera);
           const hit = intersectFloorPlane(raycaster.ray, catalogHitRef.current);
           if (hit) {
-            const hitCm = coord.worldToCm(hit.x, hit.z);
-            const prev = lastCatalogCenterCmRef.current;
-            if (!prev || Math.hypot(hitCm.x - prev.x, hitCm.y - prev.y) >= 1) {
-              lastCatalogCenterCmRef.current = { x: hitCm.x, y: hitCm.y };
-              setCatalogDragFocusCm({
-                minX: hitCm.x - 50,
-                maxX: hitCm.x + 50,
-                minY: hitCm.y - 50,
-                maxY: hitCm.y + 50,
-              });
-            }
-            return;
+            targetCm = coord.worldToCm(hit.x, hit.z);
           }
         }
       }
 
-      if (!lastCatalogCenterCmRef.current) {
-        lastCatalogCenterCmRef.current = { x: coord.centerXCm, y: coord.centerYCm };
+      if (!targetCm) {
+        targetCm = lastCatalogCenterCmRef.current ?? {
+          x: coord.centerXCm,
+          y: coord.centerYCm,
+        };
+      }
+
+      const preset = activePresetId ? getPresetById(activePresetId) : undefined;
+      if (preset) {
+        const latestUi = useUiStore.getState();
+        const latestLayout = useLayoutStore.getState();
+        const latestVariant = getActiveVariant(latestLayout);
+
+        const draftItem = {
+          id: '__catalog-drag-preview__',
+          width: preset.defaultWidth,
+          depth: preset.defaultDepth,
+          rotation: 0,
+          nonBlocking: preset.nonBlocking,
+        };
+        const { effWidthCm, effDepthCm } = getItemEffectiveTileSize(draftItem, BASE_GRID_CM);
+        const snappedMinX = snapCoordToGridStep(
+          targetCm.x - effWidthCm / 2,
+          effWidthCm,
+          latestUi.gridStepCm,
+          roomWallPositions.wallXs
+        );
+        const snappedMinY = snapCoordToGridStep(
+          targetCm.y - effDepthCm / 2,
+          effDepthCm,
+          latestUi.gridStepCm,
+          roomWallPositions.wallYs
+        );
+
+        const previewKey = `${preset.id}:${snappedMinX}:${snappedMinY}:${latestUi.gridStepCm}:${latestVariant.items.length}`;
+        if (lastCatalogPreviewKeyRef.current !== previewKey) {
+          lastCatalogPreviewKeyRef.current = previewKey;
+          lastCatalogCenterCmRef.current = targetCm;
+
+          const evaluation = evaluatePlacementAtCm({
+            item: draftItem,
+            minXCm: snappedMinX,
+            minYCm: snappedMinY,
+            boundary: latestVariant.boundary,
+            otherItems: latestVariant.items,
+            openings: latestVariant.openings,
+          });
+          const fp = evaluation.footprint;
+          setCatalogDragFocusCm({
+            minX: fp.col * fp.cellCm,
+            maxX: (fp.col + fp.cols) * fp.cellCm,
+            minY: fp.row * fp.cellCm,
+            maxY: (fp.row + fp.rows) * fp.cellCm,
+          });
+          setCatalogTilePreview({
+            itemId: '__catalog-drag-preview__',
+            originFootprint: fp,
+            evaluation,
+          });
+        }
+        return;
+      }
+
+      // Fallback spotlight when preset ID is unavailable before drop
+      const prev = lastCatalogCenterCmRef.current;
+      if (!prev || Math.hypot(targetCm.x - prev.x, targetCm.y - prev.y) >= 1) {
+        lastCatalogCenterCmRef.current = { x: targetCm.x, y: targetCm.y };
         setCatalogDragFocusCm({
-          minX: coord.centerXCm - 50,
-          maxX: coord.centerXCm + 50,
-          minY: coord.centerYCm - 50,
-          maxY: coord.centerYCm + 50,
+          minX: targetCm.x - 50,
+          maxX: targetCm.x + 50,
+          minY: targetCm.y - 50,
+          maxY: targetCm.y + 50,
         });
       }
     },
-    [coord]
+    [coord, roomWallPositions]
   );
 
   const handleDragLeave = useCallback((e: DragEvent<HTMLDivElement>) => {
     if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
       setIsCatalogDragOver(false);
       setCatalogDragFocusCm(null);
+      setCatalogTilePreview(null);
       lastCatalogCenterCmRef.current = null;
+      lastCatalogPreviewKeyRef.current = null;
+      if (!e.relatedTarget) {
+        useUiStore.getState().setDraggingCatalogPresetId(null);
+      }
     }
   }, []);
 
   const handleDrop = useCallback(
     (e: DragEvent<HTMLDivElement>) => {
+      const uiAtDrop = useUiStore.getState();
+      const presetId =
+        e.dataTransfer.getData(PRESET_DRAG_MIME) ||
+        uiAtDrop.draggingCatalogPresetId ||
+        '';
       setIsCatalogDragOver(false);
       setCatalogDragFocusCm(null);
+      setCatalogTilePreview(null);
       lastCatalogCenterCmRef.current = null;
-      const presetId = e.dataTransfer.getData(PRESET_DRAG_MIME);
+      lastCatalogPreviewKeyRef.current = null;
+      uiAtDrop.setDraggingCatalogPresetId(null);
       if (!presetId) return;
       e.preventDefault();
 
@@ -856,7 +941,7 @@ export function Room3DScene({
               selectedOpeningId={selectedOpeningId}
               issues={issues}
               snapGuides={snapGuides}
-              tileDragPreview={tileDragPreview}
+              tileDragPreview={tileDragPreview ?? catalogTilePreview}
               cameraPreset={cameraPreset}
               onFloorClick={handleFloorClick}
               onOpeningPointerDown={handleOpeningPointerDown}

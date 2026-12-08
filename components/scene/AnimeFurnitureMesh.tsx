@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { Edges } from '@react-three/drei';
 import type { LightingMood, PlacedItem } from '@/lib/geometry/types';
 import { CustomGlbMesh } from './CustomGlbMesh';
+import { renderDecorFurnitureMesh } from './DecorFurnitureMeshes';
 import {
   getAnimeInkColor,
   getCheckeredRugTexture,
@@ -1792,31 +1793,73 @@ function ChairMesh({ ctx }: { ctx: MeshContext }) {
 
   if (variant === 'cozy-cushion') {
     const r = Math.min(w, d) * 0.46;
+    const backSpanH = Math.max(0.28, h - seatY);
+    const bolsterCount = 9;
+    const bolsterR = Math.max(0.052, Math.min(w, d) * 0.115);
+    const arcRx = Math.max(0.12, w * 0.38);
+    const arcRz = Math.max(0.12, d * 0.37);
+    const backColor = tintHex(color, -0.05);
+    const rimColor = tintHex(color, 0.04);
+
     return (
       <group>
-        {/* Swivel pedestal base */}
+        {/* Swivel pedestal base & warm oak collar */}
         <mesh position={[0, 0.025, 0]} castShadow receiveShadow>
-          <cylinderGeometry args={[r * 0.62, r * 0.7, 0.04, 16]} />
+          <cylinderGeometry args={[r * 0.62, r * 0.72, 0.045, 18]} />
           <meshToonMaterial color={WOOD_OAK} gradientMap={grad3} />
+          <Edges threshold={28} color={inkColor} scale={1.003} />
         </mesh>
         <mesh position={[0, seatY / 2, 0]} castShadow>
-          <cylinderGeometry args={[0.038, 0.042, seatY, 10]} />
+          <cylinderGeometry args={[0.036, 0.042, seatY, 12]} />
           <meshToonMaterial color={METAL_DARK} gradientMap={grad3} />
         </mesh>
-        {/* Plush round seat cushion */}
-        <mesh position={[0, seatY + 0.05, 0.02]} scale={[w / (2 * r), 1, d / (2 * r)]} castShadow receiveShadow>
-          <cylinderGeometry args={[r * 0.92, r * 0.84, 0.12, 18]} />
+        <mesh position={[0, seatY - 0.015, 0.02]} scale={[w / (2 * r), 1, d / (2 * r)]} castShadow>
+          <cylinderGeometry args={[r * 0.86, r * 0.78, 0.036, 18]} />
+          <meshToonMaterial color={WOOD_OAK} gradientMap={grad3} />
+        </mesh>
+        {/* Plush round seat cushion with softly domed top */}
+        <mesh position={[0, seatY + 0.055, 0.03]} scale={[w / (2 * r), 1, d / (2 * r)]} castShadow receiveShadow>
+          <cylinderGeometry args={[r * 0.88, r * 0.84, 0.11, 20]} />
           <meshToonMaterial color={color} gradientMap={grad4} />
-          <Edges threshold={26} color={inkColor} scale={1.003} />
+          <Edges threshold={28} color={inkColor} scale={1.003} />
         </mesh>
-        {/* Wrap-around plush backrest */}
-        <mesh position={[0, seatY + (h - seatY) * 0.48, -d * 0.14]} castShadow receiveShadow>
-          <cylinderGeometry args={[r * 0.9, r * 0.86, (h - seatY) * 0.85, 18, 1, false, Math.PI * 0.65, Math.PI * 1.7]} />
-          <meshToonMaterial color={tintHex(color, -0.06)} gradientMap={grad4} side={THREE.DoubleSide} />
+        <mesh position={[0, seatY + 0.11, 0.03]} scale={[w * 0.38 / r, 0.18, d * 0.38 / r]} castShadow receiveShadow>
+          <sphereGeometry args={[r, 16, 10]} />
+          <meshToonMaterial color={tintHex(color, 0.08)} gradientMap={grad4} />
         </mesh>
-        {/* Soft lumbar accent pillow */}
-        <mesh position={[0, seatY + 0.18, -d * 0.18]} scale={[1.3, 0.8, 0.55]} castShadow>
-          <sphereGeometry args={[0.14, 12, 10]} />
+        {/* Sculpted curved barrel backrest built from 9 overlapping plush channel bolsters wrapping -Z and sides */}
+        {Array.from({ length: bolsterCount }).map((_, idx) => {
+          const u = (idx / (bolsterCount - 1)) * 2 - 1;
+          const theta = u * (Math.PI * 0.6);
+          const bx = Math.sin(theta) * arcRx;
+          const bz = -Math.cos(theta) * arcRz + d * 0.02;
+          const heightFactor = 0.56 + 0.44 * Math.cos(u * Math.PI * 0.48);
+          const bolsterH = Math.max(0.18, backSpanH * 0.88 * heightFactor);
+          const bolsterBottomY = seatY + 0.02;
+          const pillarCol = idx % 2 === 0 ? backColor : color;
+
+          return (
+            <group key={idx} position={[bx, bolsterBottomY, bz]}>
+              <mesh position={[0, bolsterH / 2, 0]} castShadow receiveShadow>
+                <cylinderGeometry args={[bolsterR, bolsterR * 0.94, bolsterH, 12]} />
+                <meshToonMaterial color={pillarCol} gradientMap={grad4} />
+              </mesh>
+              <mesh position={[0, bolsterH, 0]} scale={[1, 0.65, 1]} castShadow receiveShadow>
+                <sphereGeometry args={[bolsterR, 12, 8]} />
+                <meshToonMaterial color={rimColor} gradientMap={grad4} />
+              </mesh>
+            </group>
+          );
+        })}
+        {/* Soft cream lumbar accent pillow nestled cleanly inside the backrest */}
+        <mesh
+          position={[0, seatY + 0.19, -d * 0.14]}
+          rotation={[-0.18, 0, 0]}
+          scale={[Math.min(w * 0.42, 0.22) / 0.14, 0.78, 0.52]}
+          castShadow
+          receiveShadow
+        >
+          <sphereGeometry args={[0.14, 14, 10]} />
           <meshToonMaterial color={LINEN_CREAM} gradientMap={grad4} />
         </mesh>
       </group>
@@ -3279,8 +3322,12 @@ function AnimeFurnitureMeshInner({
     case 'armchair':
       return <ArmchairMesh ctx={ctx} />;
     case 'custom':
-    default:
       return <CustomBlockMesh ctx={ctx} />;
+    default: {
+      const decorMesh = renderDecorFurnitureMesh(svgKind, ctx);
+      if (decorMesh) return decorMesh;
+      return <CustomBlockMesh ctx={ctx} />;
+    }
   }
 }
 

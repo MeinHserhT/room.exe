@@ -599,7 +599,11 @@ export function MobileInspectorSheet({
         aria-hidden={!isSheetOpen}
         inert={!isSheetOpen || undefined}
         style={{ transitionDuration: '380ms' }}
-        className={`fixed inset-x-0 bottom-0 z-40 flex h-[78dvh] max-h-[84dvh] w-full max-w-full flex-col overflow-hidden rounded-t-[var(--radius-panel)] border-t border-border-subtle bg-panel shadow-[var(--shadow-modal)] transition-transform ui-ease ${
+        className={`fixed inset-x-0 bottom-0 z-40 flex w-full max-w-full flex-col overflow-hidden rounded-t-[var(--radius-panel)] border-t border-border-subtle bg-panel shadow-[var(--shadow-modal)] transition-transform ui-ease ${
+          activeTab === 'catalog'
+            ? 'max-h-[58dvh]'
+            : 'h-[78dvh] max-h-[84dvh]'
+        } ${
           isSheetOpen
             ? 'pointer-events-auto translate-y-0'
             : 'pointer-events-none translate-y-full'

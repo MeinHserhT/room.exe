@@ -29,6 +29,18 @@ const DEFAULT_HEIGHT_BY_SVG_KIND: Record<string, number> = {
   washer: 85,
   plant: 115,
   rug: 2,
+  'floor-lamp': 160,
+  'standing-mirror': 165,
+  beanbag: 60,
+  'plant-stand': 95,
+  'vinyl-console': 80,
+  'guitar-stand': 105,
+  'cat-tree': 130,
+  'art-easel': 155,
+  'woven-basket': 45,
+  'rolling-cart': 80,
+  'room-divider': 170,
+  'air-comfort': 105,
   custom: 75,
 };
 

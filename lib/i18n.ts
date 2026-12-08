@@ -78,6 +78,11 @@ export interface Translations {
     upload3dTab: string;
     collapseDrawer: string;
     expandDrawer: string;
+    openDock: string;
+    closeDock: string;
+    scrollLeft: string;
+    scrollRight: string;
+    quickAddCustom: string;
     searchPlaceholder: string;
     allCategories: string;
     noResults: string;
@@ -457,7 +462,12 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       upload3dTab: 'Tải .glb',
       collapseDrawer: 'Thu gọn thư viện',
       expandDrawer: 'Mở thư viện',
-      searchPlaceholder: 'Tìm giường, tủ, bàn...',
+      openDock: 'Mở thanh đồ vật',
+      closeDock: 'Thu gọn thanh đồ vật',
+      scrollLeft: 'Cuộn trái',
+      scrollRight: 'Cuộn phải',
+      quickAddCustom: 'Tạo khối tùy chỉnh',
+      searchPlaceholder: 'Tìm giường, đèn, cây, gương...',
       allCategories: 'Tất cả',
       noResults: 'Không tìm thấy món đồ phù hợp.',
       clearSearch: 'Xóa từ khóa',
@@ -888,7 +898,12 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       upload3dTab: '3D (.glb)',
       collapseDrawer: 'Collapse catalog',
       expandDrawer: 'Open catalog',
-      searchPlaceholder: 'Search bed, desk, wardrobe...',
+      openDock: 'Open build tray',
+      closeDock: 'Hide build tray',
+      scrollLeft: 'Scroll left',
+      scrollRight: 'Scroll right',
+      quickAddCustom: 'Create custom block',
+      searchPlaceholder: 'Search bed, lamp, plant, mirror...',
       allCategories: 'All',
       noResults: 'No matching furniture found.',
       clearSearch: 'Clear search',

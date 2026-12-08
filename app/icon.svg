@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="16" fill="#C2411D" />
+  <rect x="2.5" y="2.5" width="59" height="59" rx="13.5" stroke="#F8E7DC" stroke-opacity="0.28" stroke-width="1.5" />
+
+  <!-- Isometric mini-room diorama -->
+  <!-- Left back wall -->
+  <path
+    d="M32 13L13 23.5V41.5L32 31V13Z"
+    fill="#FCFBF8"
+    stroke="#3A2820"
+    stroke-width="2.2"
+    stroke-linejoin="round"
+  />
+  <!-- Right back wall -->
+  <path
+    d="M32 13L51 23.5V41.5L32 31V13Z"
+    fill="#EFE7D8"
+    stroke="#3A2820"
+    stroke-width="2.2"
+    stroke-linejoin="round"
+  />
+  <!-- Warm honey oak floor -->
+  <path
+    d="M32 31L51 41.5L32 52L13 41.5L32 31Z"
+    fill="#D9A875"
+    stroke="#3A2820"
+    stroke-width="2.2"
+    stroke-linejoin="round"
+  />
+
+  <!-- Sunlit window on left wall -->
+  <path
+    d="M17.5 24.5L26 19.8V28.5L17.5 33.2V24.5Z"
+    fill="#F5DFD0"
+    stroke="#3A2820"
+    stroke-width="1.6"
+    stroke-linejoin="round"
+  />
+  <path d="M21.8 22.1V30.8" stroke="#3A2820" stroke-width="1.3" stroke-linecap="round" />
+
+  <!-- Cozy sage rug on floor -->
+  <path
+    d="M32 36L42 41.5L32 47L22 41.5L32 36Z"
+    fill="#8EA88E"
+    stroke="#3A2820"
+    stroke-width="1.6"
+    stroke-linejoin="round"
+  />
+
+  <!-- Tiny warm bed/accent block against right wall -->
+  <path
+    d="M35 29.5L44.5 34.8L40 37.3L30.5 32L35 29.5Z"
+    fill="#FCFBF8"
+    stroke="#3A2820"
+    stroke-width="1.6"
+    stroke-linejoin="round"
+  />
+</svg>
