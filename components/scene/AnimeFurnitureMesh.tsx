@@ -6,6 +6,7 @@ import { Edges } from '@react-three/drei';
 import type { LightingMood, PlacedItem } from '@/lib/geometry/types';
 import { CustomGlbMesh } from './CustomGlbMesh';
 import { renderDecorFurnitureMesh } from './DecorFurnitureMeshes';
+import { renderTabletopMesh } from './TabletopMeshes';
 import {
   getAnimeInkColor,
   getCheckeredRugTexture,
@@ -1464,16 +1465,14 @@ function ShoeCabinetMesh({ ctx }: { ctx: MeshContext }) {
 // ---------------------------------------------------------------------------
 
 function DeskMesh({ ctx }: { ctx: MeshContext }) {
-  const { w, d, h, color, variant, inkColor, grad3, grad4, lampGlow, screenGlow } = ctx;
+  const { w, d, h, color, variant, inkColor, grad3, lampGlow } = ctx;
   const deskTopY = Math.min(Math.max(h, 0.65), 0.82);
   const topT = 0.042;
   const legH = deskTopY - topT;
 
   if (variant === 'lofi-gaming') {
     const deskColor = mixHex(WOOD_WALNUT, color, 0.3);
-    const monW = Math.min(w * 0.52, 0.68);
-    const monH = 0.34;
-    const isNight = ctx.lightingMood === 'night';
+    const ledGlow = Math.max(0.28, lampGlow * 1.15);
 
     return (
       <group>
@@ -1483,10 +1482,19 @@ function DeskMesh({ ctx }: { ctx: MeshContext }) {
             <ToonBox pos={[0, legH / 2, -d / 2 + 0.06]} size={[0.04, legH, 0.04]} color={METAL_DARK} grad={grad3} />
             <ToonBox pos={[0, legH / 2, d / 2 - 0.06]} size={[0.04, legH, 0.04]} color={METAL_DARK} grad={grad3} />
             <ToonBox pos={[0, 0.03, 0]} size={[0.045, 0.04, d - 0.08]} color={METAL_DARK} grad={grad3} />
+            <ToonBox pos={[0, legH - 0.03, 0]} size={[0.036, 0.035, d - 0.1]} color={METAL_DARK} grad={grad3} />
           </group>
         ))}
 
-        {/* Tabletop */}
+        {/* Under-rear cable management tray & cross brace */}
+        <ToonBox
+          pos={[0, deskTopY - topT - 0.055, -d / 2 + 0.09]}
+          size={[w - 0.16, 0.07, 0.1]}
+          color="#2E2F3D"
+          grad={grad3}
+        />
+
+        {/* Clean flat tabletop */}
         <ToonBox
           pos={[0, deskTopY - topT / 2, 0]}
           size={[w, topT, d]}
@@ -1496,77 +1504,16 @@ function DeskMesh({ ctx }: { ctx: MeshContext }) {
           edges
         />
 
-        {/* Deskmat + mechanical keyboard + mouse */}
+        {/* Subtle warm ambient LED strip along rear edge */}
         <ToonBox
-          pos={[-w * 0.08, deskTopY + 0.004, d * 0.16]}
-          size={[Math.min(w * 0.58, 0.74), 0.006, d * 0.48]}
-          color="#2E3245"
+          pos={[0, deskTopY - topT * 0.5, -d / 2 - 0.005]}
+          size={[w - 0.06, 0.012, 0.008]}
+          color="#FFD69A"
           grad={grad3}
+          emissive="#FF9E54"
+          emissiveIntensity={ledGlow}
+          castShadow={false}
         />
-        <ToonBox
-          pos={[-w * 0.12, deskTopY + 0.018, d * 0.18]}
-          size={[0.32, 0.022, 0.12]}
-          color="#EAE5DC"
-          grad={grad3}
-          ink={inkColor}
-          edges
-        />
-        <mesh position={[w * 0.11, deskTopY + 0.016, d * 0.18]} scale={[0.8, 0.55, 1.3]} castShadow>
-          <sphereGeometry args={[0.032, 10, 8]} />
-          <meshToonMaterial color="#EAE5DC" gradientMap={grad3} />
-        </mesh>
-
-        {/* Wide lo-fi anime monitor facing +Z */}
-        <group position={[-w * 0.08, deskTopY, -d * 0.24]}>
-          <ToonBox pos={[0, 0.012, 0]} size={[0.18, 0.02, 0.12]} color={METAL_DARK} grad={grad3} />
-          <ToonBox pos={[0, 0.11, -0.02]} size={[0.045, 0.2, 0.035]} color={METAL_DARK} grad={grad3} />
-          <ToonBox
-            pos={[0, 0.24, 0.01]}
-            size={[monW, monH, 0.032]}
-            color={METAL_DARK}
-            grad={grad3}
-            ink={inkColor}
-            edges
-          />
-          {/* Glowing twilight lo-fi monitor display */}
-          <ToonBox
-            pos={[0, 0.24, 0.029]}
-            size={[monW - 0.035, monH - 0.04, 0.006]}
-            color={isNight ? '#6E63B8' : '#7BA7D4'}
-            grad={grad3}
-            emissive={isNight ? '#8E7AFF' : '#B9DCFF'}
-            emissiveIntensity={screenGlow}
-          />
-          {/* Warm anime sunset horizon band across screen */}
-          <ToonBox
-            pos={[0, 0.19, 0.034]}
-            size={[monW - 0.04, monH * 0.34, 0.004]}
-            color="#FF9A72"
-            grad={grad3}
-            emissive="#FF865B"
-            emissiveIntensity={screenGlow * 1.1}
-          />
-        </group>
-
-        {/* Compact PC tower on right edge with warm LED accent */}
-        <group position={[w / 2 - 0.13, deskTopY, -d * 0.06]}>
-          <ToonBox
-            pos={[0, 0.19, 0]}
-            size={[0.18, 0.38, Math.min(d * 0.64, 0.36)]}
-            color="#313548"
-            grad={grad3}
-            ink={inkColor}
-            edges
-          />
-          <ToonBox
-            pos={[-0.092, 0.19, 0]}
-            size={[0.008, 0.3, Math.min(d * 0.5, 0.28)]}
-            color="#4C5675"
-            grad={grad3}
-            emissive="#FF9E64"
-            emissiveIntensity={lampGlow * 0.8}
-          />
-        </group>
       </group>
     );
   }
@@ -1574,7 +1521,7 @@ function DeskMesh({ ctx }: { ctx: MeshContext }) {
   if (variant === 'floating-shelf') {
     const wood = mixHex(WOOD_OAK, color, 0.22);
     const hutchH = 0.62;
-    const hutchD = Math.min(d * 0.42, 0.26);
+    const hutchD = Math.min(d * 0.34, 0.22);
 
     return (
       <group>
@@ -1595,7 +1542,7 @@ function DeskMesh({ ctx }: { ctx: MeshContext }) {
             grad={grad3}
           />
         ))}
-        {/* Tabletop */}
+        {/* Clean flat tabletop */}
         <ToonBox
           pos={[0, deskTopY - topT / 2, 0]}
           size={[w, topT, d]}
@@ -1604,7 +1551,7 @@ function DeskMesh({ ctx }: { ctx: MeshContext }) {
           ink={inkColor}
           edges
         />
-        {/* Upper hutch bookshelf at -Z */}
+        {/* High upper hutch bookshelf tucked at rear edge (-Z) */}
         <ToonBox
           pos={[-w / 2 + 0.025, deskTopY + hutchH / 2, -d / 2 + hutchD / 2]}
           size={[0.036, hutchH, hutchD]}
@@ -1622,7 +1569,7 @@ function DeskMesh({ ctx }: { ctx: MeshContext }) {
           edges
         />
         <ToonBox
-          pos={[0, deskTopY + hutchH * 0.52, -d / 2 + hutchD / 2]}
+          pos={[0, deskTopY + hutchH * 0.58, -d / 2 + hutchD / 2]}
           size={[w - 0.04, 0.03, hutchD]}
           color={tintHex(wood, 0.1)}
           grad={grad3}
@@ -1637,17 +1584,17 @@ function DeskMesh({ ctx }: { ctx: MeshContext }) {
           ink={inkColor}
           edges
         />
-        {/* Books + tiny succulent on hutch */}
+        {/* Books & tiny succulent on high hutch shelf */}
         {[0, 1, 2].map((b) => (
           <ToonBox
             key={b}
-            pos={[-w * 0.34 + b * 0.055, deskTopY + hutchH * 0.52 + 0.1, -d / 2 + hutchD / 2]}
+            pos={[-w * 0.34 + b * 0.055, deskTopY + hutchH * 0.58 + 0.1, -d / 2 + hutchD / 2]}
             size={[0.044, 0.17 - b * 0.015, hutchD * 0.72]}
             color={BOOK_COLORS[b % BOOK_COLORS.length] ?? '#C25438'}
             grad={grad3}
           />
         ))}
-        <group position={[w * 0.28, deskTopY + hutchH * 0.52 + 0.015, -d / 2 + hutchD / 2]}>
+        <group position={[w * 0.28, deskTopY + hutchH * 0.58 + 0.015, -d / 2 + hutchD / 2]}>
           <mesh position={[0, 0.035, 0]} castShadow>
             <cylinderGeometry args={[0.04, 0.03, 0.07, 10]} />
             <meshToonMaterial color="#D5865E" gradientMap={grad3} />
@@ -1655,22 +1602,6 @@ function DeskMesh({ ctx }: { ctx: MeshContext }) {
           <mesh position={[0, 0.09, 0]} castShadow>
             <dodecahedronGeometry args={[0.048, 0]} />
             <meshToonMaterial color={LEAF_LIGHT} gradientMap={grad3} />
-          </mesh>
-        </group>
-        {/* Cozy glowing mini lamp on desk surface */}
-        <group position={[-w * 0.3, deskTopY, d * 0.04]}>
-          <mesh position={[0, 0.07, 0]} castShadow>
-            <cylinderGeometry args={[0.025, 0.042, 0.14, 10]} />
-            <meshToonMaterial color={WOOD_BIRCH} gradientMap={grad3} />
-          </mesh>
-          <mesh position={[0, 0.17, 0]} castShadow>
-            <coneGeometry args={[0.095, 0.11, 12]} />
-            <meshToonMaterial
-              color="#FFF0CE"
-              gradientMap={grad4}
-              emissive="#FFB654"
-              emissiveIntensity={lampGlow * 1.25}
-            />
           </mesh>
         </group>
       </group>
@@ -1700,14 +1631,26 @@ function DeskMesh({ ctx }: { ctx: MeshContext }) {
           <meshToonMaterial color={timber} gradientMap={grad3} />
         </mesh>
       ))}
-      {/* Apron & slim pencil drawer */}
+      {/* Apron & slim front pencil drawer */}
       <ToonBox
-        pos={[0, deskTopY - topT - 0.045, 0]}
-        size={[w - 0.12, 0.085, d - 0.12]}
+        pos={[0, deskTopY - topT - 0.04, 0]}
+        size={[w - 0.12, 0.075, d - 0.12]}
         color={tintHex(timber, -0.1)}
         grad={grad3}
       />
-      {/* Warm solid timber tabletop */}
+      <ToonBox
+        pos={[0, deskTopY - topT - 0.04, (d - 0.12) / 2 + 0.008]}
+        size={[Math.min(w * 0.44, 0.48), 0.052, 0.012]}
+        color={tintHex(timber, 0.06)}
+        grad={grad3}
+      />
+      <ToonBox
+        pos={[0, deskTopY - topT - 0.04, (d - 0.12) / 2 + 0.02]}
+        size={[0.1, 0.012, 0.012]}
+        color={WOOD_WALNUT}
+        grad={grad3}
+      />
+      {/* Clean warm solid timber tabletop */}
       <ToonBox
         pos={[0, deskTopY - topT / 2, 0]}
         size={[w, topT, d]}
@@ -1716,69 +1659,6 @@ function DeskMesh({ ctx }: { ctx: MeshContext }) {
         ink={inkColor}
         edges
       />
-      {/* Open laptop facing +Z */}
-      <group position={[0, deskTopY, -0.02]}>
-        <ToonBox pos={[0, 0.008, 0.06]} size={[0.32, 0.014, 0.22]} color="#DFE4EC" grad={grad3} ink={inkColor} edges />
-        <ToonBox
-          pos={[0, 0.11, -0.05]}
-          size={[0.32, 0.21, 0.012]}
-          color="#DFE4EC"
-          grad={grad3}
-          rot={[-0.22, 0, 0]}
-          ink={inkColor}
-          edges
-        />
-        <ToonBox
-          pos={[0, 0.11, -0.041]}
-          size={[0.29, 0.18, 0.004]}
-          color="#9FD0F5"
-          grad={grad3}
-          rot={[-0.22, 0, 0]}
-          emissive="#7EC4FF"
-          emissiveIntensity={screenGlow * 0.7}
-        />
-      </group>
-      {/* Articulated anime desk lamp (left rear) */}
-      <group position={[-w * 0.36, deskTopY, -d * 0.22]}>
-        <mesh position={[0, 0.014, 0]} castShadow>
-          <cylinderGeometry args={[0.065, 0.072, 0.026, 12]} />
-          <meshToonMaterial color="#D9744E" gradientMap={grad3} />
-        </mesh>
-        <ToonBox pos={[0, 0.14, -0.02]} size={[0.018, 0.24, 0.018]} color={METAL_DARK} grad={grad3} rot={[0.18, 0, 0]} />
-        <ToonBox pos={[0.04, 0.29, 0.04]} size={[0.016, 0.2, 0.016]} color={METAL_DARK} grad={grad3} rot={[-0.65, 0, -0.2]} />
-        <mesh position={[0.08, 0.32, 0.1]} rotation={[0.45, 0, -0.25]} castShadow>
-          <coneGeometry args={[0.082, 0.11, 14]} />
-          <meshToonMaterial
-            color="#E8885A"
-            gradientMap={grad4}
-            emissive="#FFB454"
-            emissiveIntensity={lampGlow * 1.1}
-          />
-          <Edges threshold={26} color={inkColor} scale={1.004} />
-        </mesh>
-        {/* Warm inner glowing bulb */}
-        <mesh position={[0.08, 0.29, 0.11]}>
-          <sphereGeometry args={[0.032, 8, 8]} />
-          <meshToonMaterial
-            color="#FFF5D6"
-            gradientMap={grad3}
-            emissive="#FFC061"
-            emissiveIntensity={lampGlow * 1.6}
-          />
-        </mesh>
-      </group>
-      {/* Sketchbook notebook & ceramic mug on right */}
-      <ToonBox
-        pos={[w * 0.28, deskTopY + 0.012, d * 0.12]}
-        size={[0.18, 0.02, 0.23]}
-        color="#FFF9ED"
-        grad={grad3}
-        rot={[0, -0.15, 0]}
-      />
-      <mesh position={[w * 0.34, deskTopY + 0.045, -d * 0.14]} castShadow>
-        <cylinderGeometry args={[0.038, 0.034, 0.085, 12]} />
-        <meshToonMaterial color="#C86141" gradientMap={grad3} />
-      </mesh>
     </group>
   );
 }
@@ -3324,6 +3204,8 @@ function AnimeFurnitureMeshInner({
     case 'custom':
       return <CustomBlockMesh ctx={ctx} />;
     default: {
+      const tabletopMesh = renderTabletopMesh(svgKind, ctx);
+      if (tabletopMesh) return tabletopMesh;
       const decorMesh = renderDecorFurnitureMesh(svgKind, ctx);
       if (decorMesh) return decorMesh;
       return <CustomBlockMesh ctx={ctx} />;

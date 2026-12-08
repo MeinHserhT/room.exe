@@ -20,17 +20,20 @@ import {
 } from '@/lib/catalog';
 import {
   BASE_GRID_CM,
-  evaluatePlacementAtCm,
-  findNearestValidTilePlacement,
+  evaluateVolumetricPlacement,
+  findBestPlacementForNewItem,
   getItemCenter,
   getItemEffectiveTileSize,
   getItemFootprint,
+  getItemPlacementZone,
+  getItemSurfaceProfile,
   getOpeningGeometry,
   getWallSegments,
   itemToTileTopLeft,
   snapCoordToGridStep,
   type GridStepCm,
   type SnapGuideLine,
+  type VolumetricPlacementEvaluation,
 } from '@/lib/geometry';
 import type {
   LightingMood,
@@ -49,7 +52,9 @@ import { AnimeFurnitureMesh } from './AnimeFurnitureMesh';
 import { AnimeLighting } from './AnimeLighting';
 import {
   AnimeRoomShell,
+  CM_PER_UNIT,
   createRoomCoordSystem,
+  type RoomCoordSystem,
   type TileDragPreview,
 } from './AnimeRoomShell';
 import { CameraRig, type CameraFocusTarget } from './CameraRig';
@@ -57,6 +62,7 @@ import {
   type ActiveDrag3D,
   DragController3D,
   intersectFloorPlane,
+  intersectHorizontalPlane,
 } from './DragController3D';
 import type { GridFocusBoxCm } from './LocalDragGrid';
 import { SceneControlsHUD } from './SceneControlsHUD';
@@ -161,6 +167,52 @@ function detectWebGLSupport(): boolean {
   }
 }
 
+function raycastCatalogTargetCm(
+  ray: THREE.Ray,
+  items: PlacedItem[],
+  coord: RoomCoordSystem,
+  trySurface: boolean,
+  scratch = new THREE.Vector3()
+): { x: number; y: number } | null {
+  if (trySurface) {
+    let bestHit: { x: number; y: number; distSq: number } | null = null;
+    for (const other of items) {
+      if (other.nonBlocking) continue;
+      const profile = getItemSurfaceProfile(other);
+      if (profile.topSurfaceCm === undefined) continue;
+      const elevM = ((other.elevationCm ?? 0) + profile.topSurfaceCm) / CM_PER_UNIT;
+      const hit = intersectHorizontalPlane(ray, elevM, scratch);
+      if (!hit) continue;
+
+      const hitCm = coord.worldToCm(hit.x, hit.z);
+      const fp = getItemFootprint(other, BASE_GRID_CM);
+      const minX = fp.col * fp.cellCm;
+      const maxX = (fp.col + fp.cols) * fp.cellCm;
+      const minY = fp.row * fp.cellCm;
+      const maxY = (fp.row + fp.rows) * fp.cellCm;
+
+      if (
+        hitCm.x >= minX - 2 &&
+        hitCm.x <= maxX + 2 &&
+        hitCm.y >= minY - 2 &&
+        hitCm.y <= maxY + 2
+      ) {
+        const distSq = ray.origin.distanceToSquared(hit);
+        if (!bestHit || distSq < bestHit.distSq) {
+          bestHit = { x: hitCm.x, y: hitCm.y, distSq };
+        }
+      }
+    }
+    if (bestHit) {
+      return { x: bestHit.x, y: bestHit.y };
+    }
+  }
+
+  const floorHit = intersectFloorPlane(ray, scratch);
+  if (!floorHit) return null;
+  return coord.worldToCm(floorHit.x, floorHit.z);
+}
+
 // ---------------------------------------------------------------------------
 // Individual Interactive 3D Furniture Item Wrapper (with tactile drag lift & snap-hop)
 // ---------------------------------------------------------------------------
@@ -169,6 +221,7 @@ interface InteractiveFurnitureNodeProps {
   item: PlacedItem;
   svgKind: string;
   worldX: number;
+  worldY: number;
   worldZ: number;
   rotationY: number;
   tileCol: number;
@@ -189,6 +242,7 @@ function InteractiveFurnitureNode({
   item,
   svgKind,
   worldX,
+  worldY,
   worldZ,
   rotationY,
   tileCol,
@@ -272,7 +326,7 @@ function InteractiveFurnitureNode({
 
   return (
     <group
-      position={[worldX, 0, worldZ]}
+      position={[worldX, worldY, worldZ]}
       rotation={[0, rotationY, 0]}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
@@ -488,7 +542,7 @@ export function Room3DScene({
     return map;
   }, [issues, showIssues]);
 
-  // Render non-blocking rugs first, regular items above
+  // Render non-blocking rugs first, floor furniture next, and elevated tabletop props above
   const orderedItems = useMemo(() => {
     const rugs: PlacedItem[] = [];
     const regular: PlacedItem[] = [];
@@ -496,6 +550,7 @@ export function Room3DScene({
       if (item.nonBlocking) rugs.push(item);
       else regular.push(item);
     }
+    regular.sort((a, b) => (a.elevationCm ?? 0) - (b.elevationCm ?? 0));
     return [...rugs, ...regular];
   }, [activeVariant.items]);
 
@@ -505,7 +560,8 @@ export function Room3DScene({
       ui.selectItem(item.id);
       if (item.locked) return;
 
-      const hit = intersectFloorPlane(e.ray);
+      const originElevationCm = item.elevationCm ?? 0;
+      const hit = intersectHorizontalPlane(e.ray, originElevationCm / CM_PER_UNIT);
       if (!hit) return;
 
       const hitCm = coord.worldToCm(hit.x, hit.z);
@@ -514,13 +570,22 @@ export function Room3DScene({
       const originFootprint = getItemFootprint(item, BASE_GRID_CM);
       const originMinXCm = originFootprint.col * originFootprint.cellCm;
       const originMinYCm = originFootprint.row * originFootprint.cellCm;
-      const initialEvaluation = evaluatePlacementAtCm({
+      const startedOnSurface = Boolean(item.supportItemId) || originElevationCm > 0;
+      const excludeChildIds = new Set<string>(
+        latestVariant.items
+          .filter((entry) => entry.supportItemId === item.id)
+          .map((entry) => entry.id)
+      );
+
+      const initialEvaluation = evaluateVolumetricPlacement({
         item,
         minXCm: originMinXCm,
         minYCm: originMinYCm,
         boundary: latestVariant.boundary,
         otherItems: latestVariant.items,
         openings: latestVariant.openings,
+        placementMode: startedOnSurface ? 'surface' : 'floor',
+        excludeIds: excludeChildIds.size > 0 ? excludeChildIds : undefined,
       });
 
       latestLayout.beginInteraction();
@@ -528,12 +593,17 @@ export function Room3DScene({
       setTileDragPreview({
         itemId: item.id,
         originFootprint,
+        originElevationCm,
         evaluation: initialEvaluation,
       });
       setActiveDrag({
         kind: 'item',
         itemId: item.id,
         originFootprint,
+        originElevationCm,
+        originSupportItemId: item.supportItemId,
+        startedOnSurface,
+        excludeChildIds,
         initialEvaluation,
         offsetMinXCm: originMinXCm - hitCm.x,
         offsetMinYCm: originMinYCm - hitCm.y,
@@ -638,7 +708,7 @@ export function Room3DScene({
     [onJumpToIssue, activeVariant.items, activeVariant.openings, activeVariant.boundary]
   );
 
-  // HTML5 Drag-and-Drop from CatalogDrawer onto the 3D floor plane
+  // HTML5 Drag-and-Drop from CatalogDrawer onto 3D tabletops or floor plane
   const handleDragOver = useCallback(
     (e: DragEvent<HTMLDivElement>) => {
       const activePresetId = useUiStore.getState().draggingCatalogPresetId;
@@ -646,6 +716,33 @@ export function Room3DScene({
       e.preventDefault();
       e.dataTransfer.dropEffect = 'copy';
       setIsCatalogDragOver(true);
+
+      const latestUi = useUiStore.getState();
+      const latestLayout = useLayoutStore.getState();
+      const latestVariant = getActiveVariant(latestLayout);
+      const preset = activePresetId ? getPresetById(activePresetId) : undefined;
+
+      const draftItem = preset
+        ? {
+            id: '__catalog-drag-preview__',
+            presetId: preset.id,
+            category: preset.category,
+            width: preset.defaultWidth,
+            depth: preset.defaultDepth,
+            height: preset.defaultHeight,
+            rotation: 0,
+            placementZone: preset.placementZone,
+            nonBlocking: preset.nonBlocking,
+          }
+        : null;
+
+      const zone = draftItem ? getItemPlacementZone(draftItem) : 'floor';
+      const trySurface =
+        zone === 'surface'
+          ? !e.altKey
+          : zone === 'floor-or-surface'
+            ? e.altKey
+            : false;
 
       let targetCm: { x: number; y: number } | null = null;
       const gl = glRef.current;
@@ -660,10 +757,13 @@ export function Room3DScene({
           );
           const raycaster = catalogRaycasterRef.current;
           raycaster.setFromCamera(ndc, camera);
-          const hit = intersectFloorPlane(raycaster.ray, catalogHitRef.current);
-          if (hit) {
-            targetCm = coord.worldToCm(hit.x, hit.z);
-          }
+          targetCm = raycastCatalogTargetCm(
+            raycaster.ray,
+            latestVariant.items,
+            coord,
+            trySurface,
+            catalogHitRef.current
+          );
         }
       }
 
@@ -674,46 +774,77 @@ export function Room3DScene({
         };
       }
 
-      const preset = activePresetId ? getPresetById(activePresetId) : undefined;
-      if (preset) {
-        const latestUi = useUiStore.getState();
-        const latestLayout = useLayoutStore.getState();
-        const latestVariant = getActiveVariant(latestLayout);
-
-        const draftItem = {
-          id: '__catalog-drag-preview__',
-          width: preset.defaultWidth,
-          depth: preset.defaultDepth,
-          rotation: 0,
-          nonBlocking: preset.nonBlocking,
-        };
+      if (preset && draftItem) {
         const { effWidthCm, effDepthCm } = getItemEffectiveTileSize(draftItem, BASE_GRID_CM);
-        const snappedMinX = snapCoordToGridStep(
-          targetCm.x - effWidthCm / 2,
+        const rawMinX = targetCm.x - effWidthCm / 2;
+        const rawMinY = targetCm.y - effDepthCm / 2;
+        const fineMinX = snapCoordToGridStep(
+          rawMinX,
+          effWidthCm,
+          BASE_GRID_CM,
+          roomWallPositions.wallXs
+        );
+        const fineMinY = snapCoordToGridStep(
+          rawMinY,
+          effDepthCm,
+          BASE_GRID_CM,
+          roomWallPositions.wallYs
+        );
+        const roomMinX = snapCoordToGridStep(
+          rawMinX,
           effWidthCm,
           latestUi.gridStepCm,
           roomWallPositions.wallXs
         );
-        const snappedMinY = snapCoordToGridStep(
-          targetCm.y - effDepthCm / 2,
+        const roomMinY = snapCoordToGridStep(
+          rawMinY,
           effDepthCm,
           latestUi.gridStepCm,
           roomWallPositions.wallYs
         );
 
-        const previewKey = `${preset.id}:${snappedMinX}:${snappedMinY}:${latestUi.gridStepCm}:${latestVariant.items.length}`;
+        const placementMode = trySurface ? 'surface' : 'floor';
+        const previewKey = `${preset.id}:${fineMinX}:${fineMinY}:${roomMinX}:${roomMinY}:${placementMode}:${latestUi.gridStepCm}:${latestVariant.items.length}`;
         if (lastCatalogPreviewKeyRef.current !== previewKey) {
           lastCatalogPreviewKeyRef.current = previewKey;
           lastCatalogCenterCmRef.current = targetCm;
 
-          const evaluation = evaluatePlacementAtCm({
-            item: draftItem,
-            minXCm: snappedMinX,
-            minYCm: snappedMinY,
-            boundary: latestVariant.boundary,
-            otherItems: latestVariant.items,
-            openings: latestVariant.openings,
-          });
+          let evaluation: VolumetricPlacementEvaluation;
+          if (placementMode === 'surface') {
+            const surfaceEval = evaluateVolumetricPlacement({
+              item: draftItem,
+              minXCm: fineMinX,
+              minYCm: fineMinY,
+              boundary: latestVariant.boundary,
+              otherItems: latestVariant.items,
+              openings: latestVariant.openings,
+              placementMode: 'surface',
+            });
+            if (surfaceEval.onSurface || latestUi.gridStepCm === BASE_GRID_CM) {
+              evaluation = surfaceEval;
+            } else {
+              evaluation = evaluateVolumetricPlacement({
+                item: draftItem,
+                minXCm: roomMinX,
+                minYCm: roomMinY,
+                boundary: latestVariant.boundary,
+                otherItems: latestVariant.items,
+                openings: latestVariant.openings,
+                placementMode: 'surface',
+              });
+            }
+          } else {
+            evaluation = evaluateVolumetricPlacement({
+              item: draftItem,
+              minXCm: roomMinX,
+              minYCm: roomMinY,
+              boundary: latestVariant.boundary,
+              otherItems: latestVariant.items,
+              openings: latestVariant.openings,
+              placementMode: 'floor',
+            });
+          }
+
           const fp = evaluation.footprint;
           setCatalogDragFocusCm({
             minX: fp.col * fp.cellCm,
@@ -724,6 +855,7 @@ export function Room3DScene({
           setCatalogTilePreview({
             itemId: '__catalog-drag-preview__',
             originFootprint: fp,
+            originElevationCm: evaluation.elevationCm,
             evaluation,
           });
         }
@@ -777,7 +909,27 @@ export function Room3DScene({
       const preset = getPresetById(presetId);
       if (!preset) return;
 
-      // Project screen drop point onto y = 0 floor plane through active Three.js camera
+      const latestState = useLayoutStore.getState();
+      const latestVariant = getActiveVariant(latestState);
+      const latestUi = useUiStore.getState();
+      const latestTr = getTranslations(latestUi.locale);
+
+      const draft = createPlacedItemFromPreset(preset, {
+        id: 'drop-draft',
+        x: 0,
+        y: 0,
+        locale: latestUi.locale,
+      });
+
+      const zone = getItemPlacementZone(draft);
+      const trySurface =
+        zone === 'surface'
+          ? !e.altKey
+          : zone === 'floor-or-surface'
+            ? e.altKey
+            : false;
+
+      // Project screen drop point onto supporting tabletop or y = 0 floor plane
       let targetXCm = coord.centerXCm;
       let targetYCm = coord.centerYCm;
       const gl = glRef.current;
@@ -792,26 +944,18 @@ export function Room3DScene({
           );
           const raycaster = new THREE.Raycaster();
           raycaster.setFromCamera(ndc, camera);
-          const hit = intersectFloorPlane(raycaster.ray);
-          if (hit) {
-            const hitCm = coord.worldToCm(hit.x, hit.z);
+          const hitCm = raycastCatalogTargetCm(
+            raycaster.ray,
+            latestVariant.items,
+            coord,
+            trySurface
+          );
+          if (hitCm) {
             targetXCm = hitCm.x;
             targetYCm = hitCm.y;
           }
         }
       }
-
-      const latestState = useLayoutStore.getState();
-      const latestVariant = getActiveVariant(latestState);
-      const latestUi = useUiStore.getState();
-      const latestTr = getTranslations(latestUi.locale);
-
-      const draft = createPlacedItemFromPreset(preset, {
-        id: 'drop-draft',
-        x: 0,
-        y: 0,
-        locale: latestUi.locale,
-      });
 
       const { effWidthCm, effDepthCm } = getItemEffectiveTileSize(draft, BASE_GRID_CM);
       const wallSegs = getWallSegments(latestVariant.boundary);
@@ -821,31 +965,60 @@ export function Room3DScene({
       const wallYs = Array.from(
         new Set(wallSegs.filter((s) => s.orientation === 'horizontal').map((s) => s.start.y))
       );
-      const snappedMinX = snapCoordToGridStep(
-        targetXCm - effWidthCm / 2,
-        effWidthCm,
-        latestUi.gridStepCm,
-        wallXs
-      );
-      const snappedMinY = snapCoordToGridStep(
-        targetYCm - effDepthCm / 2,
-        effDepthCm,
-        latestUi.gridStepCm,
-        wallYs
-      );
-      const preferredCol = Math.round(snappedMinX / BASE_GRID_CM);
-      const preferredRow = Math.round(snappedMinY / BASE_GRID_CM);
+      const rawMinX = targetXCm - effWidthCm / 2;
+      const rawMinY = targetYCm - effDepthCm / 2;
+      const fineMinX = snapCoordToGridStep(rawMinX, effWidthCm, BASE_GRID_CM, wallXs);
+      const fineMinY = snapCoordToGridStep(rawMinY, effDepthCm, BASE_GRID_CM, wallYs);
+      const roomMinX = snapCoordToGridStep(rawMinX, effWidthCm, latestUi.gridStepCm, wallXs);
+      const roomMinY = snapCoordToGridStep(rawMinY, effDepthCm, latestUi.gridStepCm, wallYs);
 
-      const placement = findNearestValidTilePlacement({
+      const placementMode = trySurface ? 'surface' : 'floor';
+      let directEval = evaluateVolumetricPlacement({
         item: draft,
-        preferredCol,
-        preferredRow,
+        minXCm: placementMode === 'surface' ? fineMinX : roomMinX,
+        minYCm: placementMode === 'surface' ? fineMinY : roomMinY,
         boundary: latestVariant.boundary,
         otherItems: latestVariant.items,
         openings: latestVariant.openings,
+        placementMode,
       });
+      if (placementMode === 'surface' && !directEval.onSurface && latestUi.gridStepCm !== BASE_GRID_CM) {
+        directEval = evaluateVolumetricPlacement({
+          item: draft,
+          minXCm: roomMinX,
+          minYCm: roomMinY,
+          boundary: latestVariant.boundary,
+          otherItems: latestVariant.items,
+          openings: latestVariant.openings,
+          placementMode: 'surface',
+        });
+      }
 
-      if (!placement) {
+      let finalPlacement: {
+        x: number;
+        y: number;
+        elevationCm: number;
+        supportItemId?: string;
+      } | null = null;
+
+      if (directEval.valid) {
+        finalPlacement = {
+          x: directEval.itemX,
+          y: directEval.itemY,
+          elevationCm: directEval.elevationCm,
+          supportItemId: directEval.supportItemId,
+        };
+      } else {
+        finalPlacement = findBestPlacementForNewItem({
+          item: draft,
+          boundary: latestVariant.boundary,
+          otherItems: latestVariant.items,
+          openings: latestVariant.openings,
+          preferredCenterCm: { x: targetXCm, y: targetYCm },
+        });
+      }
+
+      if (!finalPlacement) {
         latestUi.showToast(latestTr.tileGrid.placeNoSpace, 'error');
         return;
       }
@@ -855,8 +1028,10 @@ export function Room3DScene({
 
       const createdId = latestState.addItem({
         ...newItemPayload,
-        x: placement.x,
-        y: placement.y,
+        x: finalPlacement.x,
+        y: finalPlacement.y,
+        elevationCm: finalPlacement.elevationCm,
+        supportItemId: finalPlacement.supportItemId,
       });
       latestUi.selectItem(createdId);
       latestUi.showToast(latestTr.toasts.itemAdded, 'success');
@@ -952,6 +1127,7 @@ export function Room3DScene({
               {orderedItems.map((item) => {
                 const center = getItemCenter(item);
                 const [wx, wz] = coord.cmToWorld(center.x, center.y);
+                const worldY = (item.elevationCm ?? 0) / CM_PER_UNIT;
                 const rotY = coord.rotationDegToRad(item.rotation);
                 const { col: tileCol, row: tileRow } = itemToTileTopLeft(item);
                 const preset = getPresetById(item.presetId);
@@ -965,6 +1141,7 @@ export function Room3DScene({
                     item={item}
                     svgKind={svgKind}
                     worldX={wx}
+                    worldY={worldY}
                     worldZ={wz}
                     rotationY={rotY}
                     tileCol={tileCol}

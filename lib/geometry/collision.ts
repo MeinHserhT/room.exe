@@ -4,6 +4,14 @@ import {
   getOpeningGeometry,
 } from './bounds';
 import { getWallSegments, isPolygonInsideBoundary, type WallSegment } from './polygon';
+import {
+  canItemFitUnderTable,
+  doItemsVolumetricallyCollide,
+  getItemHeightCm,
+  getItemPlacementZone,
+  getItemSurfaceProfile,
+  isChairItem,
+} from './surfaces';
 import type {
   LayoutVariant,
   PlacedItem,
@@ -266,21 +274,42 @@ export function analyzeSpatialIssues(
   }
 
   const blockingItems: PlacedItem[] = items.filter((item) => !item.nonBlocking);
+  const isTabletopItem = (item: PlacedItem): boolean =>
+    (item.elevationCm ?? 0) > 0 || getItemPlacementZone(item) === 'surface';
 
-  // 2. ITEM_OVERLAP (pairwise SAT between blocking items, penetration > 0.5 cm).
+  const tuckedUnderTableIds = new Set<string>();
+  for (const item of blockingItems) {
+    if (isTabletopItem(item)) continue;
+    const itemCorners = cornersById.get(item.id);
+    if (!itemCorners) continue;
+    const itemHeight = getItemHeightCm(item);
+
+    for (const table of blockingItems) {
+      if (table.id === item.id) continue;
+      if ((table.elevationCm ?? 0) >= 1) continue;
+      const profile = getItemSurfaceProfile(table);
+      if (profile.underClearanceCm === undefined || itemHeight > profile.underClearanceCm) {
+        continue;
+      }
+      const tableCorners = cornersById.get(table.id);
+      if (!tableCorners) continue;
+      if (polygonsIntersect(itemCorners, tableCorners, ITEM_OVERLAP_TOLERANCE_CM)) {
+        tuckedUnderTableIds.add(item.id);
+        break;
+      }
+    }
+  }
+
+  // 2. ITEM_OVERLAP (3D volumetric collision between blocking items).
   for (let i = 0; i < blockingItems.length; i++) {
     const a = blockingItems[i];
     if (!a) continue;
-    const cornersA = cornersById.get(a.id);
-    if (!cornersA) continue;
 
     for (let j = i + 1; j < blockingItems.length; j++) {
       const b = blockingItems[j];
       if (!b) continue;
-      const cornersB = cornersById.get(b.id);
-      if (!cornersB) continue;
 
-      if (polygonsIntersect(cornersA, cornersB, ITEM_OVERLAP_TOLERANCE_CM)) {
+      if (doItemsVolumetricallyCollide(a, b)) {
         issues.push({
           id: `overlap:${a.id}:${b.id}`,
           code: 'ITEM_OVERLAP',
@@ -316,6 +345,7 @@ export function analyzeSpatialIssues(
 
   // 4. CLEARANCE_BLOCKED (blocking item clearance obstructed by wall or another blocking item > 1 cm).
   for (const item of blockingItems) {
+    if (isTabletopItem(item)) continue;
     const itemCorners = cornersById.get(item.id);
     if (!itemCorners) continue;
     const clearancePolys = getItemClearancePolygons(item);
@@ -333,8 +363,17 @@ export function analyzeSpatialIssues(
 
       for (const other of blockingItems) {
         if (other.id === item.id) continue;
+        if (isTabletopItem(other)) continue;
         const otherCorners = cornersById.get(other.id);
         if (!otherCorners) continue;
+
+        if (
+          canItemFitUnderTable(other, item) &&
+          (isChairItem(other) ||
+            polygonsIntersect(otherCorners, itemCorners, ITEM_OVERLAP_TOLERANCE_CM))
+        ) {
+          continue;
+        }
 
         if (polygonsIntersect(clearance.polygon, otherCorners, CLEARANCE_TOLERANCE_CM)) {
           const actualGap = polygonDistance(itemCorners, otherCorners);
@@ -352,15 +391,19 @@ export function analyzeSpatialIssues(
 
   // 5. NARROW_WALKWAY (room mode ONLY, strict gap in [5, 60) cm).
   if (mode === 'room') {
+    const walkwayItems = blockingItems.filter(
+      (item) => !isTabletopItem(item) && !tuckedUnderTableIds.has(item.id),
+    );
+
     // 5a. Item-to-item walkway gaps.
-    for (let i = 0; i < blockingItems.length; i++) {
-      const a = blockingItems[i];
+    for (let i = 0; i < walkwayItems.length; i++) {
+      const a = walkwayItems[i];
       if (!a) continue;
       const cornersA = cornersById.get(a.id);
       if (!cornersA) continue;
 
-      for (let j = i + 1; j < blockingItems.length; j++) {
-        const b = blockingItems[j];
+      for (let j = i + 1; j < walkwayItems.length; j++) {
+        const b = walkwayItems[j];
         if (!b) continue;
         const cornersB = cornersById.get(b.id);
         if (!cornersB) continue;
@@ -380,7 +423,7 @@ export function analyzeSpatialIssues(
 
     // 5b. Item-to-wall walkway gaps.
     const wallSegments = getWallSegments(boundary);
-    for (const item of blockingItems) {
+    for (const item of walkwayItems) {
       if (!inBoundsById.get(item.id)) continue;
       const corners = cornersById.get(item.id);
       if (!corners) continue;

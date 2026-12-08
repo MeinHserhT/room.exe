@@ -36,10 +36,10 @@ import {
 } from '@/lib/custom-models';
 import {
   BASE_GRID_CM,
+  MIN_TABLETOP_DIM_CM,
   clampOpeningOffset,
-  findNearestValidTilePlacement,
+  findBestPlacementForNewItem,
   getBoundaryRects,
-  getItemEffectiveTileSize,
   getWallSegments,
   quantizeCmToStep,
 } from '@/lib/geometry';
@@ -68,7 +68,7 @@ export interface CatalogDrawerContentProps {
   onAfterAdd?: () => void;
 }
 
-const MIN_CUSTOM_DIM_CM = 20;
+const MIN_CUSTOM_DIM_CM = MIN_TABLETOP_DIM_CM;
 const MAX_CUSTOM_DIM_CM = 500;
 const RAIL_SCROLL_STEP_PX = 340;
 
@@ -264,16 +264,23 @@ function useCatalogLogic(onAfterAdd?: () => void) {
     return searchedPresets.filter((p) => p.category === selectedCategory);
   }, [searchedPresets, selectedCategory]);
 
-  const findCenterTilePlacement = (
-    width: number,
-    depth: number,
-    nonBlocking?: boolean,
-  ) => {
+  const getPreferredRoomCenter = () => {
     const rects = getBoundaryRects(activeVariant.boundary);
     const largest = rects.reduce((best, r) =>
       r.width * r.height > best.width * best.height ? r : best,
     );
+    return {
+      x: largest.x + largest.width / 2,
+      y: largest.y + largest.height / 2,
+    };
+  };
 
+  const findCenterTilePlacement = (
+    width: number,
+    depth: number,
+    height?: number,
+    nonBlocking?: boolean,
+  ) => {
     const quantizedW = quantizeCmToStep(
       width,
       BASE_GRID_CM,
@@ -286,34 +293,22 @@ function useCatalogLogic(onAfterAdd?: () => void) {
       MIN_CUSTOM_DIM_CM,
       MAX_CUSTOM_DIM_CM,
     );
-    const { effWidthCm, effDepthCm } = getItemEffectiveTileSize(
-      {
-        width: quantizedW,
-        depth: quantizedD,
-        rotation: 0,
-      },
-      BASE_GRID_CM,
-    );
 
-    const centerX = largest.x + largest.width / 2;
-    const centerY = largest.y + largest.height / 2;
-    const preferredCol = Math.round((centerX - effWidthCm / 2) / BASE_GRID_CM);
-    const preferredRow = Math.round((centerY - effDepthCm / 2) / BASE_GRID_CM);
-
-    return findNearestValidTilePlacement({
+    return findBestPlacementForNewItem({
       item: {
         id: 'draft-catalog-item',
+        presetId: 'custom',
+        category: 'custom',
         width: quantizedW,
         depth: quantizedD,
+        height,
         rotation: 0,
         nonBlocking,
       },
-      preferredCol,
-      preferredRow,
       boundary: activeVariant.boundary,
       otherItems: activeVariant.items,
       openings: activeVariant.openings,
-      cellCm: BASE_GRID_CM,
+      preferredCenterCm: getPreferredRoomCenter(),
     });
   };
 
@@ -321,20 +316,32 @@ function useCatalogLogic(onAfterAdd?: () => void) {
     const quantizedW = quantizeCmToStep(
       preset.defaultWidth,
       BASE_GRID_CM,
-      MIN_CUSTOM_DIM_CM,
+      MIN_TABLETOP_DIM_CM,
       MAX_CUSTOM_DIM_CM,
     );
     const quantizedD = quantizeCmToStep(
       preset.defaultDepth,
       BASE_GRID_CM,
-      MIN_CUSTOM_DIM_CM,
+      MIN_TABLETOP_DIM_CM,
       MAX_CUSTOM_DIM_CM,
     );
-    const placement = findCenterTilePlacement(
-      quantizedW,
-      quantizedD,
-      preset.nonBlocking,
-    );
+    const placement = findBestPlacementForNewItem({
+      item: {
+        id: 'draft-catalog-item',
+        presetId: preset.id,
+        category: preset.category,
+        width: quantizedW,
+        depth: quantizedD,
+        height: preset.defaultHeight,
+        rotation: 0,
+        placementZone: preset.placementZone,
+        nonBlocking: preset.nonBlocking,
+      },
+      boundary: activeVariant.boundary,
+      otherItems: activeVariant.items,
+      openings: activeVariant.openings,
+      preferredCenterCm: getPreferredRoomCenter(),
+    });
     if (!placement) {
       showToast(tr.tileGrid.placeNoSpace, 'error');
       return;
@@ -353,6 +360,13 @@ function useCatalogLogic(onAfterAdd?: () => void) {
       ...payload,
       width: quantizedW,
       depth: quantizedD,
+      ...(preset.placementZone ? { placementZone: preset.placementZone } : {}),
+      ...(placement.elevationCm > 0
+        ? { elevationCm: placement.elevationCm }
+        : {}),
+      ...(placement.supportItemId
+        ? { supportItemId: placement.supportItemId }
+        : {}),
     });
     selectItem(newId);
     onAfterAdd?.();
@@ -465,7 +479,7 @@ function useCatalogLogic(onAfterAdd?: () => void) {
       90,
     );
 
-    const placement = findCenterTilePlacement(width, depth);
+    const placement = findCenterTilePlacement(width, depth, height);
     if (!placement) {
       showToast(tr.tileGrid.placeNoSpace, 'error');
       return;
@@ -494,6 +508,12 @@ function useCatalogLogic(onAfterAdd?: () => void) {
         color: DEFAULT_CUSTOM_COLOR,
         customModelId: meta.id,
         customModelName: meta.name,
+        ...(placement.elevationCm > 0
+          ? { elevationCm: placement.elevationCm }
+          : {}),
+        ...(placement.supportItemId
+          ? { supportItemId: placement.supportItemId }
+          : {}),
       });
 
       selectItem(newId);
@@ -528,7 +548,7 @@ function useCatalogLogic(onAfterAdd?: () => void) {
       parseSafeCustomCm(modelHeightInput, project.unit),
       90,
     );
-    const placement = findCenterTilePlacement(width, depth);
+    const placement = findCenterTilePlacement(width, depth, height);
     if (!placement) {
       showToast(tr.tileGrid.placeNoSpace, 'error');
       return;
@@ -549,6 +569,12 @@ function useCatalogLogic(onAfterAdd?: () => void) {
       color: DEFAULT_CUSTOM_COLOR,
       customModelId: meta.id,
       customModelName: meta.name,
+      ...(placement.elevationCm > 0
+        ? { elevationCm: placement.elevationCm }
+        : {}),
+      ...(placement.supportItemId
+        ? { supportItemId: placement.supportItemId }
+        : {}),
     });
 
     selectItem(newId);
@@ -578,7 +604,7 @@ function useCatalogLogic(onAfterAdd?: () => void) {
     );
     const label = customName.trim() || tr.catalog.defaultCustomLabel;
 
-    const placement = findCenterTilePlacement(width, depth);
+    const placement = findCenterTilePlacement(width, depth, height);
     if (!placement) {
       showToast(tr.tileGrid.placeNoSpace, 'error');
       return;
@@ -595,6 +621,12 @@ function useCatalogLogic(onAfterAdd?: () => void) {
       height,
       rotation: 0,
       color: customColor,
+      ...(placement.elevationCm > 0
+        ? { elevationCm: placement.elevationCm }
+        : {}),
+      ...(placement.supportItemId
+        ? { supportItemId: placement.supportItemId }
+        : {}),
     });
 
     selectItem(newId);

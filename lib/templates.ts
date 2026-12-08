@@ -53,6 +53,8 @@ function placeAlignedItem(args: {
   width?: number;
   depth?: number;
   height?: number;
+  elevationCm?: number;
+  supportItemId?: string;
   color?: string;
   styleVariant?: string;
   price?: number;
@@ -82,6 +84,8 @@ function placeAlignedItem(args: {
     rotation,
     locale: args.locale,
     ...(args.height !== undefined ? { height: args.height } : {}),
+    ...(args.elevationCm !== undefined ? { elevationCm: args.elevationCm } : {}),
+    ...(args.supportItemId !== undefined ? { supportItemId: args.supportItemId } : {}),
     ...(args.color !== undefined ? { color: args.color } : {}),
     ...(args.styleVariant !== undefined ? { styleVariant: args.styleVariant } : {}),
     ...(args.price !== undefined ? { price: args.price } : {}),
@@ -189,6 +193,57 @@ function buildRentalRoom15m2(locale: Locale): LayoutProject {
         styleVariant: 'lofi-gaming',
         price: 1_450_000,
         clearance: null, // Physical chair occupies the sitting area in front of desk
+      }),
+      placeAlignedItem({
+        id: 'a-monitor',
+        presetId: 'monitor',
+        locale,
+        vx: 325,
+        vy: 255,
+        rotation: 90,
+        elevationCm: 75,
+        supportItemId: 'a-desk',
+        color: '#3B3A49',
+        styleVariant: 'single-lofi',
+        price: 4_200_000,
+      }),
+      placeAlignedItem({
+        id: 'a-keyboard',
+        presetId: 'keyboard-set',
+        locale,
+        vx: 285,
+        vy: 260,
+        rotation: 90,
+        elevationCm: 75,
+        supportItemId: 'a-desk',
+        color: '#F2E9DC',
+        styleVariant: 'mech-deskmat',
+        price: 1_350_000,
+      }),
+      placeAlignedItem({
+        id: 'a-mug',
+        presetId: 'mug-tray',
+        locale,
+        vx: 290,
+        vy: 230,
+        rotation: 90,
+        elevationCm: 75,
+        supportItemId: 'a-desk',
+        color: '#F2E9DC',
+        styleVariant: 'latte-coaster',
+        price: 180_000,
+      }),
+      placeAlignedItem({
+        id: 'a-pc-tower',
+        presetId: 'pc-tower',
+        locale,
+        vx: 295,
+        vy: 320,
+        rotation: 90,
+        elevationCm: 0,
+        color: '#4A4E61',
+        styleVariant: 'glass-amber',
+        price: 14_500_000,
       }),
       placeAlignedItem({
         id: 'a-chair',
@@ -551,7 +606,7 @@ export const ROOM_TEMPLATES: RoomTemplate[] = [
     boundary: { type: 'rect', width: 350, height: 450 },
     currency: 'VND',
     variantCount: 2,
-    itemCount: 7,
+    itemCount: 11,
     createProject: buildRentalRoom15m2,
   },
   {

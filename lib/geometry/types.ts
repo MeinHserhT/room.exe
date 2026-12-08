@@ -70,6 +70,8 @@ export interface FurnitureStyleOption {
   name: Record<Locale, string>;
 }
 
+export type ItemPlacementZone = 'floor' | 'surface' | 'floor-or-surface';
+
 export interface PlacedItem {
   id: string;
   presetId: string; // 'bed-160', 'desk-140', 'monitor-27', 'custom'...
@@ -91,6 +93,9 @@ export interface PlacedItem {
   note?: string;
   locked?: boolean;
   nonBlocking?: boolean; // floor rugs or mats rendered beneath furniture without collisions
+  elevationCm?: number; // height of item bottom face above floor in cm (0..250, default 0)
+  supportItemId?: string; // ID of supporting parent item when placed on a surface
+  placementZone?: ItemPlacementZone;
 }
 
 export interface LayoutVariant {
@@ -129,6 +134,7 @@ export interface CatalogPreset {
   svgKind: string; // key for furniture model / icon rendering
   styleVariants?: FurnitureStyleOption[];
   nonBlocking?: boolean; // floor rugs or mats rendered beneath furniture without collisions
+  placementZone?: ItemPlacementZone;
 }
 
 export type IssueSeverity = 'error' | 'warning';

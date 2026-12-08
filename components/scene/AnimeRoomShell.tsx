@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { Edges, Line } from '@react-three/drei';
 import {
+  BASE_GRID_CM,
   clampOpeningOffset,
   getBoundaryPolygon,
   getBoundaryRects,
@@ -18,7 +19,7 @@ import {
   type OpeningGeometry,
   type SnapGuideLine,
   type TileFootprint,
-  type TilePlacementEvaluation,
+  type VolumetricPlacementEvaluation,
   type WallSegment,
 } from '@/lib/geometry';
 import type {
@@ -833,7 +834,8 @@ function OpeningUpperDetail({
 export interface TileDragPreview {
   itemId: string;
   originFootprint: TileFootprint;
-  evaluation: TilePlacementEvaluation;
+  originElevationCm?: number;
+  evaluation: VolumetricPlacementEvaluation;
 }
 
 interface BoundsCm {
@@ -865,6 +867,7 @@ interface BlockedCellsInstancedOverlayProps {
   cellCm: number;
   coord: RoomCoordSystem;
   color: string;
+  elevationM?: number;
 }
 
 function BlockedCellsInstancedOverlay({
@@ -872,6 +875,7 @@ function BlockedCellsInstancedOverlay({
   cellCm,
   coord,
   color,
+  elevationM = 0,
 }: BlockedCellsInstancedOverlayProps) {
   const meshRef = useRef<THREE.InstancedMesh | null>(null);
   const dummy = useMemo(() => new THREE.Object3D(), []);
@@ -890,6 +894,7 @@ function BlockedCellsInstancedOverlay({
   }, [geometry]);
 
   const capacity = Math.max(256, Math.ceil(blockedTiles.length / 256) * 256);
+  const cellY = elevationM > 0.01 ? elevationM + 0.008 : 0.0245;
 
   useLayoutEffect(() => {
     const mesh = meshRef.current;
@@ -903,12 +908,12 @@ function BlockedCellsInstancedOverlay({
         (tile.col + 0.5) * cellCm,
         (tile.row + 0.5) * cellCm
       );
-      dummy.position.set(wx, 0.0245, wz);
+      dummy.position.set(wx, cellY, wz);
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
     }
     mesh.instanceMatrix.needsUpdate = true;
-  }, [blockedTiles, cellCm, coord, dummy, capacity]);
+  }, [blockedTiles, cellCm, coord, dummy, capacity, cellY]);
 
   if (blockedTiles.length === 0) return null;
 
@@ -1206,6 +1211,21 @@ export function AnimeRoomShell({
     return tileDragPreview.evaluation.tiles.filter((tile) => tile.status !== 'valid');
   }, [tileDragPreview]);
 
+  const dragElevationM = (tileDragPreview?.evaluation.elevationCm ?? 0) / CM_PER_UNIT;
+  const dragSurfaceBoundsCm = useMemo<GridFocusBoxCm | null>(() => {
+    const supportId = tileDragPreview?.evaluation.supportItemId;
+    if (!supportId) return null;
+    const supportItem = items.find((entry) => entry.id === supportId);
+    if (!supportItem) return null;
+    const fp = getItemFootprint(supportItem, BASE_GRID_CM);
+    return {
+      minX: fp.col * fp.cellCm,
+      maxX: (fp.col + fp.cols) * fp.cellCm,
+      minY: fp.row * fp.cellCm,
+      maxY: (fp.row + fp.rows) * fp.cellCm,
+    };
+  }, [tileDragPreview, items]);
+
   const isDarkFloor = roomStyle.floorFinish === 'walnut-plank';
   const plinthColor = isNight ? '#1E263D' : '#DFD3C1';
   const baseboardColor = isNight ? '#4A3932' : '#8A6345';
@@ -1278,11 +1298,17 @@ export function AnimeRoomShell({
       <LocalDragGrid
         boundary={boundary}
         coord={coord}
-        gridStepCm={gridStepCm}
+        gridStepCm={
+          tileDragPreview?.evaluation.onSurface
+            ? (BASE_GRID_CM as GridStepCm)
+            : gridStepCm
+        }
         showGrid={showGrid}
         isNight={isNight}
         isDarkFloor={isDarkFloor}
         focusBoxCm={gridFocusBoxCm}
+        elevationM={dragElevationM}
+        surfaceBoundsCm={dragSurfaceBoundsCm}
       />
 
       {/* 3D Walls with Smart Auto-Cutaway & Real Window/Door Cutouts */}
@@ -1478,7 +1504,7 @@ export function AnimeRoomShell({
         );
       })}
 
-      {/* Spatial Issue Warning Floor Outlines */}
+      {/* Spatial Issue Warning Outlines */}
       {showIssues &&
         items.map((item) => {
           const severity = itemIssueSeverityMap.get(item.id);
@@ -1486,6 +1512,7 @@ export function AnimeRoomShell({
           if (tileDragPreview && tileDragPreview.itemId === item.id) return null;
           const center = getItemCenter(item);
           const [cx, cz] = coord.cmToWorld(center.x, center.y);
+          const elevM = (item.elevationCm ?? 0) / CM_PER_UNIT;
           const wM = item.width / CM_PER_UNIT + 0.05;
           const dM = item.depth / CM_PER_UNIT + 0.05;
           const rotY = coord.rotationDegToRad(item.rotation);
@@ -1493,13 +1520,13 @@ export function AnimeRoomShell({
 
           const corners = getItemCorners(item).map((pt) => {
             const [wx, wz] = coord.cmToWorld(pt.x, pt.y);
-            return [wx, 0.017, wz] as [number, number, number];
+            return [wx, elevM + 0.017, wz] as [number, number, number];
           });
           if (corners[0]) corners.push(corners[0]);
 
           return (
             <group key={`issue-pad-${item.id}`}>
-              <group position={[cx, 0.004, cz]} rotation={[0, rotY, 0]}>
+              <group position={[cx, elevM + 0.004, cz]} rotation={[0, rotY, 0]}>
                 <mesh rotation={[-Math.PI / 2, 0, 0]}>
                   <planeGeometry args={[wM, dM]} />
                   <meshBasicMaterial
@@ -1521,11 +1548,13 @@ export function AnimeRoomShell({
           );
         })}
 
-      {/* Selected Item Outer Selection Ring & Corner Ticks (clean floor, no tile grid clutter) */}
+      {/* Selected Item Outer Selection Ring & Corner Ticks (elevates onto tabletops cleanly) */}
       {selectedItem && tileDragPreview?.itemId !== selectedItem.id && (() => {
         const footprint = getItemFootprint(selectedItem);
         const isNonBlocking = selectedItem.nonBlocking === true;
+        const elevM = (selectedItem.elevationCm ?? 0) / CM_PER_UNIT;
         const sitsOverRug =
+          elevM <= 0.01 &&
           !isNonBlocking &&
           overlapsAnyBounds(
             {
@@ -1539,12 +1568,12 @@ export function AnimeRoomShell({
 
         const center = getItemCenter(selectedItem);
         const [cx, cz] = coord.cmToWorld(center.x, center.y);
-        const pad = 0.045;
+        const pad = elevM > 0.01 ? 0.024 : 0.045;
         const hw = selectedItem.width / (2 * CM_PER_UNIT) + pad;
         const hd = selectedItem.depth / (2 * CM_PER_UNIT) + pad;
-        const tick = Math.min(0.16, Math.min(hw, hd) * 0.45);
+        const tick = Math.min(elevM > 0.01 ? 0.08 : 0.16, Math.min(hw, hd) * 0.45);
         const rotY = coord.rotationDegToRad(selectedItem.rotation);
-        const ringY = sitsOverRug ? 0.0245 : 0.018;
+        const ringY = elevM + (elevM > 0.01 ? 0.009 : sitsOverRug ? 0.0245 : 0.018);
 
         const loop: [number, number, number][] = [
           [-hw, ringY, -hd],
@@ -1554,26 +1583,27 @@ export function AnimeRoomShell({
           [-hw, ringY, -hd],
         ];
 
+        const cornerOffset = elevM > 0.01 ? 0.012 : 0.02;
         const cornerTicks: [number, number, number][][] = [
           [
-            [-hw - 0.02, ringY + 0.002, -hd + tick],
-            [-hw - 0.02, ringY + 0.002, -hd - 0.02],
-            [-hw + tick, ringY + 0.002, -hd - 0.02],
+            [-hw - cornerOffset, ringY + 0.002, -hd + tick],
+            [-hw - cornerOffset, ringY + 0.002, -hd - cornerOffset],
+            [-hw + tick, ringY + 0.002, -hd - cornerOffset],
           ],
           [
-            [hw - tick, ringY + 0.002, -hd - 0.02],
-            [hw + 0.02, ringY + 0.002, -hd - 0.02],
-            [hw + 0.02, ringY + 0.002, -hd + tick],
+            [hw - tick, ringY + 0.002, -hd - cornerOffset],
+            [hw + cornerOffset, ringY + 0.002, -hd - cornerOffset],
+            [hw + cornerOffset, ringY + 0.002, -hd + tick],
           ],
           [
-            [hw + 0.02, ringY + 0.002, hd - tick],
-            [hw + 0.02, ringY + 0.002, hd + 0.02],
-            [hw - tick, ringY + 0.002, hd + 0.02],
+            [hw + cornerOffset, ringY + 0.002, hd - tick],
+            [hw + cornerOffset, ringY + 0.002, hd + cornerOffset],
+            [hw - tick, ringY + 0.002, hd + cornerOffset],
           ],
           [
-            [-hw + tick, ringY + 0.002, hd + 0.02],
-            [-hw - 0.02, ringY + 0.002, hd + 0.02],
-            [-hw - 0.02, ringY + 0.002, hd - tick],
+            [-hw + tick, ringY + 0.002, hd + cornerOffset],
+            [-hw - cornerOffset, ringY + 0.002, hd + cornerOffset],
+            [-hw - cornerOffset, ringY + 0.002, hd - tick],
           ],
         ];
 
@@ -1608,9 +1638,12 @@ export function AnimeRoomShell({
 
       {/* Active Drag Preview: Ghost Origin Frame + Target AABB Base + Instanced 5 cm Blocked Cells */}
       {tileDragPreview && (() => {
-        const { originFootprint, evaluation } = tileDragPreview;
+        const { originFootprint, originElevationCm, evaluation } = tileDragPreview;
         const draggedItem = items.find((entry) => entry.id === tileDragPreview.itemId);
         const draggedIsNonBlocking = draggedItem?.nonBlocking === true;
+
+        const originElevM = (originElevationCm ?? 0) / CM_PER_UNIT;
+        const targetElevM = (evaluation.elevationCm ?? 0) / CM_PER_UNIT;
 
         const originFillColor = isNight ? '#94A3B8' : '#4E4659';
         const originBorderColor = isNight ? '#CBD5E1' : '#5B5268';
@@ -1620,6 +1653,7 @@ export function AnimeRoomShell({
         const oMinY = originFootprint.row * originCellCm;
         const oMaxY = (originFootprint.row + originFootprint.rows) * originCellCm;
         const originOverRug =
+          originElevM <= 0.01 &&
           !draggedIsNonBlocking &&
           overlapsAnyBounds({ minX: oMinX, maxX: oMaxX, minY: oMinY, maxY: oMaxY }, rugBounds);
 
@@ -1627,8 +1661,18 @@ export function AnimeRoomShell({
         const [ox1, oz1] = coord.cmToWorld(oMaxX, oMaxY);
         const originW = Math.max(0.01, (oMaxX - oMinX) / CM_PER_UNIT);
         const originD = Math.max(0.01, (oMaxY - oMinY) / CM_PER_UNIT);
-        const originFillY = originOverRug ? 0.021 : 0.0055;
-        const originPerimeterY = originOverRug ? 0.0216 : 0.0065;
+        const originFillY =
+          originElevM > 0.01
+            ? originElevM + 0.0055
+            : originOverRug
+              ? 0.021
+              : 0.0055;
+        const originPerimeterY =
+          originElevM > 0.01
+            ? originElevM + 0.0065
+            : originOverRug
+              ? 0.0216
+              : 0.0065;
         const originPerimeter: [number, number, number][] = [
           [ox0, originPerimeterY, oz0],
           [ox1, originPerimeterY, oz0],
@@ -1646,12 +1690,14 @@ export function AnimeRoomShell({
         const [tx1, tz1] = coord.cmToWorld(tMaxX, tMaxY);
         const targetW = Math.max(0.01, (tMaxX - tMinX) / CM_PER_UNIT);
         const targetD = Math.max(0.01, (tMaxY - tMinY) / CM_PER_UNIT);
+        const targetBaseY = targetElevM > 0.01 ? targetElevM + 0.007 : 0.0235;
+        const targetPerimeterY = targetElevM > 0.01 ? targetElevM + 0.009 : 0.0252;
         const targetPerimeter: [number, number, number][] = [
-          [tx0, 0.0252, tz0],
-          [tx1, 0.0252, tz0],
-          [tx1, 0.0252, tz1],
-          [tx0, 0.0252, tz1],
-          [tx0, 0.0252, tz0],
+          [tx0, targetPerimeterY, tz0],
+          [tx1, targetPerimeterY, tz0],
+          [tx1, targetPerimeterY, tz1],
+          [tx0, targetPerimeterY, tz1],
+          [tx0, targetPerimeterY, tz0],
         ];
 
         const validFillColor = isNight ? '#22C55E' : '#16A34A';
@@ -1690,7 +1736,7 @@ export function AnimeRoomShell({
             />
             {hasValidCells && (
               <mesh
-                position={[(tx0 + tx1) / 2, 0.0235, (tz0 + tz1) / 2]}
+                position={[(tx0 + tx1) / 2, targetBaseY, (tz0 + tz1) / 2]}
                 rotation={[-Math.PI / 2, 0, 0]}
                 renderOrder={10}
                 raycast={NOOP_RAYCAST}
@@ -1709,6 +1755,7 @@ export function AnimeRoomShell({
               cellCm={targetCellCm}
               coord={coord}
               color={blockedFillColor}
+              elevationM={targetElevM}
             />
             <Line
               points={targetPerimeter}
