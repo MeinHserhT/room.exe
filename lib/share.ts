@@ -10,6 +10,7 @@ import type {
   DoorSwing,
   FloorFinishId,
   ItemClearance,
+  ItemPlacementZone,
   LayoutProject,
   LayoutVariant,
   LightingMood,
@@ -31,9 +32,11 @@ export const MAX_BOUNDARY_CM = 2000;
 export const MAX_ITEM_DIM_CM = 2000;
 export const MIN_ITEM_HEIGHT_CM = 2;
 export const MAX_ITEM_HEIGHT_CM = 320;
+export const MAX_ITEM_ELEVATION_CM = 250;
 const MAX_STYLE_VARIANT_LENGTH = 64;
 const MAX_CUSTOM_MODEL_ID_LENGTH = 80;
 const MAX_CUSTOM_MODEL_NAME_LENGTH = 120;
+const MAX_SUPPORT_ITEM_ID_LENGTH = 80;
 const MAX_COORD_CM = 10_000;
 const MAX_CLEARANCE_CM = 500;
 const MAX_PRICE = 1_000_000_000_000;
@@ -75,6 +78,11 @@ const VALID_LIGHTING_MOODS = new Set<LightingMood>([
   'morning',
   'afternoon',
   'night',
+]);
+const VALID_PLACEMENT_ZONES = new Set<ItemPlacementZone>([
+  'floor',
+  'surface',
+  'floor-or-surface',
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -392,6 +400,36 @@ function validatePlacedItem(input: unknown): PlacedItem | null {
   if (input.nonBlocking !== undefined) {
     if (typeof input.nonBlocking !== 'boolean') return null;
     item.nonBlocking = input.nonBlocking;
+  }
+
+  if (input.elevationCm !== undefined) {
+    if (
+      !isFiniteNumber(input.elevationCm) ||
+      input.elevationCm < 0 ||
+      input.elevationCm > MAX_ITEM_ELEVATION_CM
+    ) {
+      return null;
+    }
+    item.elevationCm = input.elevationCm;
+  }
+
+  if (input.supportItemId !== undefined) {
+    if (typeof input.supportItemId !== 'string') return null;
+    const trimmed = input.supportItemId.trim();
+    if (trimmed.length === 0 || trimmed.length > MAX_SUPPORT_ITEM_ID_LENGTH) {
+      return null;
+    }
+    item.supportItemId = trimmed;
+  }
+
+  if (input.placementZone !== undefined) {
+    if (
+      typeof input.placementZone !== 'string' ||
+      !VALID_PLACEMENT_ZONES.has(input.placementZone as ItemPlacementZone)
+    ) {
+      return null;
+    }
+    item.placementZone = input.placementZone as ItemPlacementZone;
   }
 
   return item;

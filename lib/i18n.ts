@@ -348,6 +348,15 @@ export interface Translations {
     shortcutHint: string;
     stepToast: (step: number) => string;
   };
+  surfaceControls: {
+    layerLabel: string;
+    onSurface: string;
+    onFloor: string;
+    placedOn: (name: string, cm: number) => string;
+    tuckedUnder: (name: string) => string;
+    altToggleHint: string;
+    cannotSwitchLayer: string;
+  };
   toasts: {
     linkCopied: string;
     linkCopyFailed: string;
@@ -467,7 +476,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       scrollLeft: 'Cuộn trái',
       scrollRight: 'Cuộn phải',
       quickAddCustom: 'Tạo khối tùy chỉnh',
-      searchPlaceholder: 'Tìm giường, đèn, cây, gương...',
+      searchPlaceholder: 'Tìm bàn, màn hình, đèn, cây...',
       allCategories: 'Tất cả',
       noResults: 'Không tìm thấy món đồ phù hợp.',
       clearSearch: 'Xóa từ khóa',
@@ -785,6 +794,15 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       shortcutHint: 'Phím G đổi nhanh cỡ lưới',
       stepToast: (step: number) => `Bước lưới: ${step}×${step} cm`,
     },
+    surfaceControls: {
+      layerLabel: 'Vị trí đặt',
+      onSurface: 'Trên mặt bàn',
+      onFloor: 'Dưới sàn / gầm',
+      placedOn: (name: string, cm: number) => `Trên ${name} (${cm} cm)`,
+      tuckedUnder: (name: string) => `Dưới gầm ${name}`,
+      altToggleHint: 'Giữ Alt khi kéo để chuyển mặt bàn / dưới gầm',
+      cannotSwitchLayer: 'Không đủ chỗ để chuyển tầng tại vị trí này.',
+    },
     toasts: {
       linkCopied: 'Đã sao chép đường dẫn bản vẽ.',
       linkCopyFailed: 'Không thể sao chép đường dẫn. Hãy chép trực tiếp từ thanh địa chỉ.',
@@ -903,7 +921,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       scrollLeft: 'Scroll left',
       scrollRight: 'Scroll right',
       quickAddCustom: 'Create custom block',
-      searchPlaceholder: 'Search bed, lamp, plant, mirror...',
+      searchPlaceholder: 'Search desk, monitor, lamp, plant...',
       allCategories: 'All',
       noResults: 'No matching furniture found.',
       clearSearch: 'Clear search',
@@ -1220,6 +1238,15 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       localOnlyHint: 'Hidden at rest; shown under dragged items',
       shortcutHint: 'Press G to cycle grid size',
       stepToast: (step: number) => `Grid step: ${step}×${step} cm`,
+    },
+    surfaceControls: {
+      layerLabel: 'Placement layer',
+      onSurface: 'On surface',
+      onFloor: 'Floor / under',
+      placedOn: (name: string, cm: number) => `On ${name} (${cm} cm)`,
+      tuckedUnder: (name: string) => `Under ${name}`,
+      altToggleHint: 'Hold Alt while dragging to toggle surface / floor',
+      cannotSwitchLayer: 'Not enough space to switch layers here.',
     },
     toasts: {
       linkCopied: 'Shareable layout link copied.',

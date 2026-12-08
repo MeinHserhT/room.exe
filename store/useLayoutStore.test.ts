@@ -773,6 +773,194 @@ describe('useLayoutStore', () => {
     assert.equal(previewed.x, 103.5);
     assert.equal(previewed.y, 57.2);
     useLayoutStore.getState().cancelInteraction();
+
+    // Surface tabletop items allow 10 cm minimum dimensions
+    const mugId = useLayoutStore.getState().addItem(
+      createBaseItem({
+        presetId: 'mug-tray',
+        category: 'tabletop',
+        placementZone: 'surface',
+        x: 10,
+        y: 10,
+        width: 15,
+        depth: 15,
+        height: 12,
+      }),
+    );
+    assert.equal(useLayoutStore.getState().updateItem(mugId, { width: 8, depth: 11 }), true);
+    const resizedMug = getActiveVariant(useLayoutStore.getState()).items.find(
+      (i) => i.id === mugId,
+    )!;
+    assert.equal(resizedMug.width, 10);
+    assert.equal(resizedMug.depth, 10);
+  });
+
+  it('synchronizes supported children on parent move, height change, 90-degree rotation, and parent deletion', () => {
+    const deskId = useLayoutStore.getState().addItem(
+      createBaseItem({
+        presetId: 'desk-120',
+        category: 'living',
+        x: 100,
+        y: 100,
+        width: 125,
+        depth: 75,
+        height: 75,
+        rotation: 0,
+      }),
+    );
+    const monId = useLayoutStore.getState().addItem(
+      createBaseItem({
+        presetId: 'monitor',
+        category: 'tabletop',
+        x: 130,
+        y: 105,
+        width: 60,
+        depth: 20,
+        height: 42,
+        rotation: 0,
+        elevationCm: 75,
+        supportItemId: deskId,
+        placementZone: 'surface',
+      }),
+    );
+
+    // 1. previewUpdateItem shifts supported children live and commits in 1 undo step
+    useLayoutStore.getState().beginInteraction();
+    useLayoutStore.getState().previewUpdateItem(deskId, { x: 125, y: 120 });
+    let mon = getActiveVariant(useLayoutStore.getState()).items.find((i) => i.id === monId)!;
+    assert.equal(mon.x, 155);
+    assert.equal(mon.y, 125);
+    useLayoutStore.getState().commitInteraction();
+
+    // 2. Changing parent height updates child elevationCm to new topSurfaceCm
+    assert.equal(useLayoutStore.getState().updateItem(deskId, { height: 80 }), true);
+    mon = getActiveVariant(useLayoutStore.getState()).items.find((i) => i.id === monId)!;
+    assert.equal(mon.elevationCm, 80);
+
+    // 3. nudgeItem on parent shifts supported child by exact delta
+    assert.equal(useLayoutStore.getState().nudgeItem(deskId, -25, -20), true);
+    const deskAfterNudge = getActiveVariant(useLayoutStore.getState()).items.find(
+      (i) => i.id === deskId,
+    )!;
+    mon = getActiveVariant(useLayoutStore.getState()).items.find((i) => i.id === monId)!;
+    assert.equal(deskAfterNudge.x, 100);
+    assert.equal(deskAfterNudge.y, 100);
+    assert.equal(mon.x, 130);
+    assert.equal(mon.y, 105);
+
+    // 4. rotateItem on parent rotates supported child 90 deg around parent center in 1 undo step
+    const pastBeforeRotate = useLayoutStore.getState().past.length;
+    assert.equal(useLayoutStore.getState().rotateItem(deskId, 90), true);
+    assert.equal(useLayoutStore.getState().past.length, pastBeforeRotate + 1);
+
+    const rotatedDesk = getActiveVariant(useLayoutStore.getState()).items.find(
+      (i) => i.id === deskId,
+    )!;
+    const rotatedMon = getActiveVariant(useLayoutStore.getState()).items.find(
+      (i) => i.id === monId,
+    )!;
+    assert.equal(rotatedDesk.rotation, 90);
+    assert.equal(rotatedMon.rotation, 90);
+    const deskAabb = getItemAabb(rotatedDesk);
+    const monAabb = getItemAabb(rotatedMon);
+    assert.ok(monAabb.minX >= deskAabb.minX - 0.5 && monAabb.maxX <= deskAabb.maxX + 0.5);
+    assert.ok(monAabb.minY >= deskAabb.minY - 0.5 && monAabb.maxY <= deskAabb.maxY + 0.5);
+    assert.equal(monAabb.minX % 5, 0);
+    assert.equal(monAabb.minY % 5, 0);
+
+    // Single undo reverts BOTH desk and child monitor
+    useLayoutStore.getState().undo();
+    const undoneDesk = getActiveVariant(useLayoutStore.getState()).items.find(
+      (i) => i.id === deskId,
+    )!;
+    const undoneMon = getActiveVariant(useLayoutStore.getState()).items.find(
+      (i) => i.id === monId,
+    )!;
+    assert.equal(undoneDesk.rotation, 0);
+    assert.equal(undoneMon.rotation, 0);
+    assert.equal(undoneMon.x, 130);
+    assert.equal(undoneMon.y, 105);
+
+    // 5. removeItem on parent lowers supported children cleanly to the floor
+    useLayoutStore.getState().removeItem(deskId);
+    const remaining = getActiveVariant(useLayoutStore.getState()).items;
+    assert.equal(remaining.length, 1);
+    assert.equal(remaining[0]?.id, monId);
+    assert.equal(remaining[0]?.supportItemId, undefined);
+    assert.equal(remaining[0]?.elevationCm, undefined);
+  });
+
+  it('supports setItemSurfaceMode toggling between surface and under-table cavity with undo, and volumetric nudgeItem on tabletops', () => {
+    const deskId = useLayoutStore.getState().addItem(
+      createBaseItem({
+        presetId: 'desk-120',
+        category: 'living',
+        x: 100,
+        y: 100,
+        width: 125,
+        depth: 75,
+        height: 75,
+        rotation: 0,
+      }),
+    );
+    const pcId = useLayoutStore.getState().addItem(
+      createBaseItem({
+        presetId: 'pc-tower',
+        category: 'tabletop',
+        x: 110,
+        y: 110,
+        width: 25,
+        depth: 45,
+        height: 45,
+        rotation: 0,
+        placementZone: 'floor-or-surface',
+      }),
+    );
+
+    // Lift PC tower from under desk onto desk surface
+    const pastBeforeLift = useLayoutStore.getState().past.length;
+    assert.equal(useLayoutStore.getState().setItemSurfaceMode(pcId, 'surface'), true);
+    assert.equal(useLayoutStore.getState().past.length, pastBeforeLift + 1);
+    let pc = getActiveVariant(useLayoutStore.getState()).items.find((i) => i.id === pcId)!;
+    assert.equal(pc.elevationCm, 75);
+    assert.equal(pc.supportItemId, deskId);
+
+    // Nudge PC tower smoothly along the desk surface while staying elevated
+    assert.equal(useLayoutStore.getState().nudgeItem(pcId, 15, 0), true);
+    pc = getActiveVariant(useLayoutStore.getState()).items.find((i) => i.id === pcId)!;
+    assert.equal(pc.x, 125);
+    assert.equal(pc.elevationCm, 75);
+    assert.equal(pc.supportItemId, deskId);
+
+    // Drop PC tower back down to under-table floor cavity
+    assert.equal(useLayoutStore.getState().setItemSurfaceMode(pcId, 'floor'), true);
+    pc = getActiveVariant(useLayoutStore.getState()).items.find((i) => i.id === pcId)!;
+    assert.equal(pc.elevationCm, undefined);
+    assert.equal(pc.supportItemId, undefined);
+
+    // Undo restores PC tower back onto desk surface
+    useLayoutStore.getState().undo();
+    pc = getActiveVariant(useLayoutStore.getState()).items.find((i) => i.id === pcId)!;
+    assert.equal(pc.elevationCm, 75);
+    assert.equal(pc.supportItemId, deskId);
+
+    // Switching an item over open floor to 'surface' mode fails cleanly with no history push
+    const openItemId = useLayoutStore.getState().addItem(
+      createBaseItem({
+        presetId: 'pc-tower',
+        category: 'tabletop',
+        x: 10,
+        y: 10,
+        width: 25,
+        depth: 45,
+        height: 45,
+        rotation: 0,
+        placementZone: 'floor-or-surface',
+      }),
+    );
+    const pastBeforeFail = useLayoutStore.getState().past.length;
+    assert.equal(useLayoutStore.getState().setItemSurfaceMode(openItemId, 'surface'), false);
+    assert.equal(useLayoutStore.getState().past.length, pastBeforeFail);
   });
 });
 

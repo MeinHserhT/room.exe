@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
-import { getBoundaryRects, type GridStepCm } from '@/lib/geometry';
+import { BASE_GRID_CM, getBoundaryRects, type GridStepCm } from '@/lib/geometry';
 import type { BoundaryShape } from '@/lib/geometry/types';
 import type { RoomCoordSystem } from './AnimeRoomShell';
 
@@ -11,6 +11,7 @@ const CM_PER_UNIT = 100;
 const GRID_ELEVATION_M = 0.0048;
 const MAJOR_STEP_M = 0.5;
 const LOCAL_FADE_RADIUS_M = 0.55;
+const SURFACE_FADE_RADIUS_M = 0.45;
 
 export interface GridFocusBoxCm {
   minX: number;
@@ -27,6 +28,8 @@ export interface LocalDragGridProps {
   isNight: boolean;
   isDarkFloor: boolean;
   focusBoxCm: GridFocusBoxCm | null;
+  elevationM?: number;
+  surfaceBoundsCm?: GridFocusBoxCm | null;
 }
 
 const VERTEX_SHADER = /* glsl */ `
@@ -129,6 +132,37 @@ function computeGridAlphas(gridStepCm: GridStepCm, isNight: boolean, isDarkFloor
   };
 }
 
+function createGridShaderMaterial(fadeRadiusM: number) {
+  const uniforms = {
+    uGridStepM: { value: 0.05 },
+    uMajorStepM: { value: MAJOR_STEP_M },
+    uRoomOriginWorld: { value: new THREE.Vector2(0, 0) },
+    uMinorColor: { value: new THREE.Color('#3E3347') },
+    uMajorColor: { value: new THREE.Color('#2C2638') },
+    uLocalActive: { value: 0 },
+    uFocusMinXZ: { value: new THREE.Vector2(0, 0) },
+    uFocusMaxXZ: { value: new THREE.Vector2(0, 0) },
+    uFadeRadiusM: { value: fadeRadiusM },
+    uFullRoomOpacity: { value: 0 },
+    uFullRoomMinorAlpha: { value: 0.1 },
+    uFullRoomMajorAlpha: { value: 0.22 },
+    uLocalMinorAlpha: { value: 0.23 },
+    uLocalMajorAlpha: { value: 0.4 },
+    uDpr: { value: 1 },
+  };
+
+  const material = new THREE.ShaderMaterial({
+    vertexShader: VERTEX_SHADER,
+    fragmentShader: FRAGMENT_SHADER,
+    transparent: true,
+    depthWrite: false,
+    toneMapped: false,
+    uniforms,
+  });
+
+  return { material, uniforms };
+}
+
 const NOOP_RAYCAST: THREE.Mesh['raycast'] = () => {};
 
 export function LocalDragGrid({
@@ -139,11 +173,18 @@ export function LocalDragGrid({
   isNight,
   isDarkFloor,
   focusBoxCm,
+  elevationM = 0,
+  surfaceBoundsCm = null,
 }: LocalDragGridProps) {
   const gl = useThree((state) => state.gl);
-  const groupRef = useRef<THREE.Group | null>(null);
-  const localActiveRef = useRef(0);
+  const floorGroupRef = useRef<THREE.Group | null>(null);
+  const surfaceGroupRef = useRef<THREE.Group | null>(null);
+  const floorLocalActiveRef = useRef(0);
+  const surfaceLocalActiveRef = useRef(0);
   const fullRoomOpacityRef = useRef(showGrid ? 1 : 0);
+
+  const isElevatedActive = focusBoxCm !== null && elevationM > 0.01;
+  const effectiveElevationM = elevationM > 0.01 ? elevationM : 0;
 
   // Build clipped floor-matching PlaneGeometry slabs strictly inside getBoundaryRects(boundary)
   const slabGeometries = useMemo(() => {
@@ -166,108 +207,173 @@ export function LocalDragGrid({
     };
   }, [slabGeometries]);
 
-  // Create ShaderMaterial once with strongly typed uniforms to avoid recompilation
-  const { material, uniforms } = useMemo(() => {
-    const gridUniforms = {
-      uGridStepM: { value: 0.05 },
-      uMajorStepM: { value: MAJOR_STEP_M },
-      uRoomOriginWorld: { value: new THREE.Vector2(0, 0) },
-      uMinorColor: { value: new THREE.Color('#3E3347') },
-      uMajorColor: { value: new THREE.Color('#2C2638') },
-      uLocalActive: { value: 0 },
-      uFocusMinXZ: { value: new THREE.Vector2(0, 0) },
-      uFocusMaxXZ: { value: new THREE.Vector2(0, 0) },
-      uFadeRadiusM: { value: LOCAL_FADE_RADIUS_M },
-      uFullRoomOpacity: { value: 0 },
-      uFullRoomMinorAlpha: { value: 0.1 },
-      uFullRoomMajorAlpha: { value: 0.22 },
-      uLocalMinorAlpha: { value: 0.23 },
-      uLocalMajorAlpha: { value: 0.4 },
-      uDpr: { value: 1 },
-    };
-
-    const mat = new THREE.ShaderMaterial({
-      vertexShader: VERTEX_SHADER,
-      fragmentShader: FRAGMENT_SHADER,
-      transparent: true,
-      depthWrite: false,
-      toneMapped: false,
-      uniforms: gridUniforms,
-    });
-
-    return { material: mat, uniforms: gridUniforms };
-  }, []);
+  // Clipped tabletop plane geometry when dragging on a supporting surface
+  const surfaceSlab = useMemo(() => {
+    if (!surfaceBoundsCm) return null;
+    const wCm = Math.max(5, surfaceBoundsCm.maxX - surfaceBoundsCm.minX);
+    const dCm = Math.max(5, surfaceBoundsCm.maxY - surfaceBoundsCm.minY);
+    const wM = wCm / CM_PER_UNIT;
+    const dM = dCm / CM_PER_UNIT;
+    const [cx, cz] = coord.cmToWorld(
+      (surfaceBoundsCm.minX + surfaceBoundsCm.maxX) / 2,
+      (surfaceBoundsCm.minY + surfaceBoundsCm.maxY) / 2
+    );
+    const geom = new THREE.PlaneGeometry(wM, dM);
+    geom.rotateX(-Math.PI / 2);
+    return { geom, cx, cz };
+  }, [surfaceBoundsCm, coord]);
 
   useEffect(() => {
     return () => {
-      material.dispose();
+      surfaceSlab?.geom.dispose();
     };
-  }, [material]);
+  }, [surfaceSlab]);
+
+  // Create ShaderMaterials once to avoid runtime recompilation
+  const floorShader = useMemo(() => createGridShaderMaterial(LOCAL_FADE_RADIUS_M), []);
+  const surfaceShader = useMemo(() => createGridShaderMaterial(SURFACE_FADE_RADIUS_M), []);
+
+  useEffect(() => {
+    return () => {
+      floorShader.material.dispose();
+      surfaceShader.material.dispose();
+    };
+  }, [floorShader, surfaceShader]);
 
   // Synchronize step, origin, colors, and theme-calibrated alpha uniforms
   useEffect(() => {
     const [originWorldX, originWorldZ] = coord.cmToWorld(0, 0);
     const minorHex = isNight ? '#A8C0F0' : isDarkFloor ? '#F2DFC8' : '#3E3347';
     const majorHex = isNight ? '#C6D8FC' : isDarkFloor ? '#FFF1DE' : '#2C2638';
-    const alphas = computeGridAlphas(gridStepCm, isNight, isDarkFloor);
+    const floorAlphas = computeGridAlphas(gridStepCm, isNight, isDarkFloor);
 
-    uniforms.uGridStepM.value = gridStepCm / CM_PER_UNIT;
-    uniforms.uMajorStepM.value = MAJOR_STEP_M;
-    uniforms.uRoomOriginWorld.value.set(originWorldX, originWorldZ);
-    uniforms.uMinorColor.value.set(minorHex);
-    uniforms.uMajorColor.value.set(majorHex);
-    uniforms.uFullRoomMinorAlpha.value = alphas.fullMinor;
-    uniforms.uFullRoomMajorAlpha.value = alphas.fullMajor;
-    uniforms.uLocalMinorAlpha.value = alphas.localMinor;
-    uniforms.uLocalMajorAlpha.value = alphas.localMajor;
-  }, [coord, gridStepCm, isNight, isDarkFloor, uniforms]);
+    const fu = floorShader.uniforms;
+    fu.uGridStepM.value = gridStepCm / CM_PER_UNIT;
+    fu.uMajorStepM.value = MAJOR_STEP_M;
+    fu.uRoomOriginWorld.value.set(originWorldX, originWorldZ);
+    fu.uMinorColor.value.set(minorHex);
+    fu.uMajorColor.value.set(majorHex);
+    fu.uFullRoomMinorAlpha.value = floorAlphas.fullMinor;
+    fu.uFullRoomMajorAlpha.value = floorAlphas.fullMajor;
+    fu.uLocalMinorAlpha.value = floorAlphas.localMinor;
+    fu.uLocalMajorAlpha.value = floorAlphas.localMajor;
 
-  // Keep last active focus box in uniforms so radial spotlight fades out in place on drop
+    // Tabletop local grid always uses crisp 5 cm precision
+    const surfaceAlphas = computeGridAlphas(BASE_GRID_CM as GridStepCm, isNight, true);
+    const su = surfaceShader.uniforms;
+    su.uGridStepM.value = BASE_GRID_CM / CM_PER_UNIT;
+    su.uMajorStepM.value = MAJOR_STEP_M;
+    su.uRoomOriginWorld.value.set(originWorldX, originWorldZ);
+    su.uMinorColor.value.set(isNight ? '#B8CEFA' : '#FFF4E4');
+    su.uMajorColor.value.set(isNight ? '#D4E4FF' : '#FFFFFF');
+    su.uFullRoomMinorAlpha.value = 0;
+    su.uFullRoomMajorAlpha.value = 0;
+    su.uLocalMinorAlpha.value = surfaceAlphas.localMinor + 0.05;
+    su.uLocalMajorAlpha.value = surfaceAlphas.localMajor + 0.06;
+  }, [coord, gridStepCm, isNight, isDarkFloor, floorShader, surfaceShader]);
+
+  // Keep last active focus box in uniforms so radial spotlight fades out cleanly on drop
   useLayoutEffect(() => {
     if (!focusBoxCm) return;
     const [minX, minZ] = coord.cmToWorld(focusBoxCm.minX, focusBoxCm.minY);
     const [maxX, maxZ] = coord.cmToWorld(focusBoxCm.maxX, focusBoxCm.maxY);
-    uniforms.uFocusMinXZ.value.set(Math.min(minX, maxX), Math.min(minZ, maxZ));
-    uniforms.uFocusMaxXZ.value.set(Math.max(minX, maxX), Math.max(minZ, maxZ));
-  }, [coord, focusBoxCm, uniforms]);
+    const x0 = Math.min(minX, maxX);
+    const z0 = Math.min(minZ, maxZ);
+    const x1 = Math.max(minX, maxX);
+    const z1 = Math.max(minZ, maxZ);
+
+    floorShader.uniforms.uFocusMinXZ.value.set(x0, z0);
+    floorShader.uniforms.uFocusMaxXZ.value.set(x1, z1);
+    surfaceShader.uniforms.uFocusMinXZ.value.set(x0, z0);
+    surfaceShader.uniforms.uFocusMaxXZ.value.set(x1, z1);
+  }, [coord, focusBoxCm, floorShader, surfaceShader]);
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.1);
-    const targetLocal = focusBoxCm !== null ? 1 : 0;
+    const targetFloorLocal = focusBoxCm !== null && !isElevatedActive ? 1 : 0;
+    const targetSurfaceLocal = isElevatedActive ? 1 : 0;
     const targetFull = showGrid ? 1 : 0;
 
-    const localRate = targetLocal > localActiveRef.current ? 18 : 13;
-    const localAlpha = 1 - Math.exp(-dt * localRate);
-    let nextLocal = localActiveRef.current + (targetLocal - localActiveRef.current) * localAlpha;
-    if (Math.abs(targetLocal - nextLocal) < 0.003) nextLocal = targetLocal;
-    localActiveRef.current = nextLocal;
+    const floorRate = targetFloorLocal > floorLocalActiveRef.current ? 18 : 13;
+    let nextFloorLocal =
+      floorLocalActiveRef.current +
+      (targetFloorLocal - floorLocalActiveRef.current) * (1 - Math.exp(-dt * floorRate));
+    if (Math.abs(targetFloorLocal - nextFloorLocal) < 0.003) nextFloorLocal = targetFloorLocal;
+    floorLocalActiveRef.current = nextFloorLocal;
+
+    const surfaceRate = targetSurfaceLocal > surfaceLocalActiveRef.current ? 20 : 14;
+    let nextSurfaceLocal =
+      surfaceLocalActiveRef.current +
+      (targetSurfaceLocal - surfaceLocalActiveRef.current) * (1 - Math.exp(-dt * surfaceRate));
+    if (Math.abs(targetSurfaceLocal - nextSurfaceLocal) < 0.003) {
+      nextSurfaceLocal = targetSurfaceLocal;
+    }
+    surfaceLocalActiveRef.current = nextSurfaceLocal;
 
     const fullAlpha = 1 - Math.exp(-dt * 14);
-    let nextFull = fullRoomOpacityRef.current + (targetFull - fullRoomOpacityRef.current) * fullAlpha;
+    let nextFull =
+      fullRoomOpacityRef.current + (targetFull - fullRoomOpacityRef.current) * fullAlpha;
     if (Math.abs(targetFull - nextFull) < 0.003) nextFull = targetFull;
     fullRoomOpacityRef.current = nextFull;
 
-    uniforms.uLocalActive.value = nextLocal;
-    uniforms.uFullRoomOpacity.value = nextFull;
-    uniforms.uDpr.value = gl.getPixelRatio();
+    const dpr = gl.getPixelRatio();
+    floorShader.uniforms.uLocalActive.value = nextFloorLocal;
+    floorShader.uniforms.uFullRoomOpacity.value = nextFull;
+    floorShader.uniforms.uDpr.value = dpr;
 
-    if (groupRef.current) {
-      groupRef.current.visible = nextLocal > 0.004 || nextFull > 0.004;
+    surfaceShader.uniforms.uLocalActive.value = nextSurfaceLocal;
+    surfaceShader.uniforms.uFullRoomOpacity.value = 0;
+    surfaceShader.uniforms.uDpr.value = dpr;
+
+    if (floorGroupRef.current) {
+      floorGroupRef.current.visible = nextFloorLocal > 0.004 || nextFull > 0.004;
+    }
+    if (surfaceGroupRef.current) {
+      surfaceGroupRef.current.visible = nextSurfaceLocal > 0.004 && effectiveElevationM > 0.01;
     }
   });
 
+  const surfaceY = effectiveElevationM + GRID_ELEVATION_M;
+
   return (
-    <group ref={groupRef} name="local-drag-grid" visible={false}>
-      {slabGeometries.map(({ key, geom, cx, cz }) => (
-        <mesh
-          key={key}
-          geometry={geom}
-          material={material}
-          position={[cx, GRID_ELEVATION_M, cz]}
-          renderOrder={3}
-          raycast={NOOP_RAYCAST}
-        />
-      ))}
-    </group>
+    <>
+      {/* Full-room & floor-level local radial-fade drag grid */}
+      <group ref={floorGroupRef} name="local-drag-grid" visible={false}>
+        {slabGeometries.map(({ key, geom, cx, cz }) => (
+          <mesh
+            key={key}
+            geometry={geom}
+            material={floorShader.material}
+            position={[cx, GRID_ELEVATION_M, cz]}
+            renderOrder={3}
+            raycast={NOOP_RAYCAST}
+          />
+        ))}
+      </group>
+
+      {/* Elevated 5 cm tabletop local drag grid clipped to supporting table or room */}
+      <group ref={surfaceGroupRef} name="elevated-local-drag-grid" visible={false}>
+        {surfaceSlab ? (
+          <mesh
+            geometry={surfaceSlab.geom}
+            material={surfaceShader.material}
+            position={[surfaceSlab.cx, surfaceY, surfaceSlab.cz]}
+            renderOrder={9}
+            raycast={NOOP_RAYCAST}
+          />
+        ) : (
+          slabGeometries.map(({ key, geom, cx, cz }) => (
+            <mesh
+              key={`elev-${key}`}
+              geometry={geom}
+              material={surfaceShader.material}
+              position={[cx, surfaceY, cz]}
+              renderOrder={9}
+              raycast={NOOP_RAYCAST}
+            />
+          ))
+        )}
+      </group>
+    </>
   );
 }

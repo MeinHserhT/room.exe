@@ -498,6 +498,88 @@ describe('encodeProjectToHash / decodeProjectFromHash', () => {
       assert.equal(validateLayoutProject(bad), null);
     }
   });
+
+  it('round-trips volumetric elevationCm, supportItemId, placementZone, and 10 cm tabletop dimensions while rejecting invalid values', () => {
+    const project = makeSampleProject(2);
+    const variant = project.variants[0]!;
+    variant.items[0]!.presetId = 'desk-120';
+    variant.items[0]!.nonBlocking = false;
+    variant.items[1]!.presetId = 'mug-tray';
+    variant.items[1]!.width = 10;
+    variant.items[1]!.depth = 10;
+    variant.items[1]!.height = 12;
+    variant.items[1]!.elevationCm = 75;
+    variant.items[1]!.supportItemId = variant.items[0]!.id;
+    variant.items[1]!.placementZone = 'surface';
+
+    const decoded = decodeProjectFromHash(encodeProjectToHash(project));
+    assert.ok(decoded !== null);
+    const decodedMug = decoded.variants[0]?.items[1];
+    assert.ok(decodedMug);
+    assert.equal(decodedMug.width, 10);
+    assert.equal(decodedMug.depth, 10);
+    assert.equal(decodedMug.elevationCm, 75);
+    assert.equal(decodedMug.supportItemId, variant.items[0]!.id);
+    assert.equal(decodedMug.placementZone, 'surface');
+
+    const base = makeSampleProject(1);
+    const invalidVolumetricCases: unknown[] = [
+      // Negative elevationCm
+      {
+        ...base,
+        variants: [
+          {
+            ...base.variants[0],
+            items: [{ ...base.variants[0]!.items[0], elevationCm: -5 }],
+          },
+        ],
+      },
+      // elevationCm above 250 cm
+      {
+        ...base,
+        variants: [
+          {
+            ...base.variants[0],
+            items: [{ ...base.variants[0]!.items[0], elevationCm: 255 }],
+          },
+        ],
+      },
+      // Invalid placementZone union
+      {
+        ...base,
+        variants: [
+          {
+            ...base.variants[0],
+            items: [{ ...base.variants[0]!.items[0], placementZone: 'ceiling' }],
+          },
+        ],
+      },
+      // Empty supportItemId
+      {
+        ...base,
+        variants: [
+          {
+            ...base.variants[0],
+            items: [{ ...base.variants[0]!.items[0], supportItemId: '   ' }],
+          },
+        ],
+      },
+      // Overlong supportItemId (> 80 chars)
+      {
+        ...base,
+        variants: [
+          {
+            ...base.variants[0],
+            items: [{ ...base.variants[0]!.items[0], supportItemId: 's'.repeat(81) }],
+          },
+        ],
+      },
+    ];
+
+    for (const bad of invalidVolumetricCases) {
+      assert.equal(validateLayoutProject(bad), null);
+    }
+  });
 });
 
 describe('custom-models validation and fallback storage', () => {

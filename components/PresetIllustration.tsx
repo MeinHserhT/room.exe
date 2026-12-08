@@ -605,6 +605,267 @@ function renderPresetArtwork(svgKind: string, fill: string) {
         </>
       );
 
+    case 'monitor':
+      return (
+        <>
+          <GroundShadow cx={32} cy={45.5} rx={16} ry={2.6} />
+          {/* Monitor bezel */}
+          <rect x="11" y="9" width="42" height="25" rx="2.5" fill={fill} />
+          {/* Sunset horizon anime screen */}
+          <rect x="13.5" y="11.5" width="37" height="20" rx="1.2" fill="#4B5B82" stroke="none" />
+          <path d="M13.5 22.5h37v9h-37z" fill="#F5B47C" stroke="none" />
+          <circle cx="38" cy="20.5" r="3.4" fill={GLOW_WARM} stroke="none" />
+          <path d="M13.5 31.5l11-6 8.5 3.5 7.5-4.5 10 7z" fill="#2A314A" stroke="none" />
+          <rect x="13.5" y="11.5" width="37" height="20" rx="1.2" fill="none" />
+          {/* Warm power dot */}
+          <circle cx="48.5" cy="32.4" r="0.8" fill={GLOW_WARM} stroke="none" />
+          {/* Neck and weighted pedestal stand */}
+          <path d="M32 34v7" />
+          <path d="M22 43.5c0-1.8 4-2.5 10-2.5s10 .7 10 2.5H22z" fill={fill} />
+        </>
+      );
+
+    case 'keyboard-set':
+      return (
+        <>
+          <GroundShadow cx={32} cy={44.5} rx={24} ry={2.8} />
+          {/* Soft felt deskmat */}
+          <rect x="7" y="15" width="50" height="25" rx="4" fill={WOOD_LIGHT} />
+          {/* Compact mechanical keyboard */}
+          <rect x="11" y="20.5" width="30" height="14.5" rx="2.2" fill={fill} />
+          {/* Accent Esc keycap & rows */}
+          <rect x="13.2" y="22.5" width="3.2" height="2.4" rx="0.5" fill="#D2856D" stroke="none" />
+          <path d="M18 23.8h20.5M13.5 27.5h25M15.5 31.2h21" strokeOpacity="0.65" />
+          {/* Rounded ergonomic mouse */}
+          <rect x="44.5" y="21.5" width="9" height="13" rx="4.5" fill={CREAM} />
+          <path d="M44.8 27h8.4" strokeOpacity="0.4" />
+          <path d="M49 23.8v2.6" />
+        </>
+      );
+
+    case 'laptop':
+      return (
+        <>
+          <GroundShadow cx={32} cy={45} rx={21} ry={2.6} />
+          {/* Open laptop screen lid */}
+          <rect x="15" y="10.5" width="34" height="21.5" rx="2.2" fill={fill} />
+          {/* Bright sky display with anime shine */}
+          <rect x="17.5" y="13" width="29" height="16.5" rx="1" fill={GLASS_SKY} />
+          <path d="M21 17.5l4.5-3.2M21 22l8.5-6" stroke={CREAM} strokeWidth="1.5" />
+          {/* Angled keyboard deck */}
+          <path
+            d="M15 32h34l5 9.2a1.5 1.5 0 0 1-1.3 2.3H11.3a1.5 1.5 0 0 1-1.3-2.3L15 32z"
+            fill={fill}
+          />
+          <path d="M17 35.5h30M15.5 38.5h33" strokeOpacity="0.45" />
+          <rect x="27" y="40.3" width="10" height="2" rx="0.6" fill={CREAM} fillOpacity="0.7" />
+        </>
+      );
+
+    case 'desk-lamp':
+      return (
+        <>
+          <GroundShadow cx={32} cy={46} rx={16} ry={2.5} />
+          {/* Soft warm light cone */}
+          <path
+            d="M35.5 22l14 22.5H27.5l6-22.5z"
+            fill={GLOW_WARM}
+            fillOpacity="0.62"
+            stroke="none"
+          />
+          {/* Articulated architect arm */}
+          <path d="M24 41L18.5 27.5L32 13.5" />
+          {/* Weighted round base */}
+          <path d="M15 44.5c0-2.4 3.8-3.8 9-3.8s9 1.4 9 3.8H15z" fill={fill} />
+          {/* Pivot joints */}
+          <circle cx="18.5" cy="27.5" r="2.1" fill={CREAM} />
+          <circle cx="32" cy="13.5" r="2" fill={CREAM} />
+          {/* Tilted lamp shade & glowing bulb rim */}
+          <path d="M31.5 13l5-2.5 8 8.5-10.5 5.2-2.5-11.2z" fill={fill} />
+          <path d="M35 23.2l8.2-4" stroke={GLOW_WARM} strokeWidth="2.2" />
+        </>
+      );
+
+    case 'desk-speakers':
+      return (
+        <>
+          <GroundShadow cx={20} cy={45.5} rx={10} ry={2.4} />
+          <GroundShadow cx={44} cy={45.5} rx={10} ry={2.4} />
+          {/* Left studio speaker */}
+          <rect x="11.5" y="13" width="17" height="30" rx="3" fill={fill} />
+          <circle cx="20" cy="20.5" r="2.6" fill={CREAM} />
+          <circle cx="20" cy="33" r="5.2" fill={WOOD_LIGHT} />
+          <circle cx="20" cy="33" r="1.9" fill={INK} stroke="none" />
+          {/* Right studio speaker */}
+          <rect x="35.5" y="13" width="17" height="30" rx="3" fill={fill} />
+          <circle cx="44" cy="20.5" r="2.6" fill={CREAM} />
+          <circle cx="44" cy="33" r="5.2" fill={WOOD_LIGHT} />
+          <circle cx="44" cy="33" r="1.9" fill={INK} stroke="none" />
+        </>
+      );
+
+    case 'book-stack':
+      return (
+        <>
+          <GroundShadow cx={32} cy={45.5} rx={21} ry={2.8} />
+          {/* Bottom denim hardcover */}
+          <rect x="12" y="34" width="40" height="9" rx="1.8" fill="#6D82A8" />
+          <rect x="44" y="35.6" width="6.5" height="5.8" rx="0.8" fill={CREAM} />
+          {/* Middle main tinted book */}
+          <rect x="15" y="25" width="36" height="9" rx="1.8" fill={fill} />
+          <path d="M20 25v9M23 25v9" strokeOpacity="0.4" />
+          {/* Top sage journal */}
+          <rect x="18" y="16.5" width="30" height="8.5" rx="1.8" fill={LEAF_LIGHT} />
+          <rect x="19.5" y="18" width="5" height="5.5" rx="0.6" fill={CREAM} />
+          {/* Bookmark ribbon */}
+          <path d="M38 16.5v13l-2.3-2-2.3 2v-13" fill="#E27B58" />
+        </>
+      );
+
+    case 'mug-tray':
+      return (
+        <>
+          <GroundShadow cx={32} cy={45} rx={17} ry={2.8} />
+          {/* Warm rising steam curls */}
+          <path
+            d="M25.5 16c-1.4-1.8 1.4-3.4 0-5.2M31 15c-1.4-1.8 1.4-3.4 0-5.2M36.5 16.2c-1.4-1.6 1.4-3 0-4.8"
+            strokeOpacity="0.62"
+          />
+          {/* Wooden coaster */}
+          <rect x="15" y="38.5" width="34" height="5" rx="2.5" fill={WOOD_WARM} />
+          {/* Mug handle */}
+          <path d="M40.5 23.5h3.5a3.7 3.7 0 0 1 0 7.4h-3.5" />
+          {/* Ceramic mug body */}
+          <path
+            d="M20.5 20.5h20v13.5a4.5 4.5 0 0 1-4.5 4.5H25a4.5 4.5 0 0 1-4.5-4.5V20.5z"
+            fill={fill}
+          />
+          {/* Warm coffee rim & glazed stripe */}
+          <ellipse cx="30.5" cy="20.5" rx="10" ry="2.6" fill={WOOD_LIGHT} />
+          <path d="M21 29.5h19" stroke="#D2856D" strokeOpacity="0.65" />
+        </>
+      );
+
+    case 'mini-plant':
+      return (
+        <>
+          <GroundShadow cx={32} cy={45.5} rx={13} ry={2.4} />
+          {/* Succulent rosette petals */}
+          <path
+            d="M32 28c-8-1-13-6.5-10.5-10.5 2.5-3.5 8 1.5 10.5 10.5z"
+            fill={LEAF_DEEP}
+          />
+          <path
+            d="M32 28c8-1 13-6.5 10.5-10.5-2.5-3.5-8 1.5-10.5 10.5z"
+            fill={LEAF_DEEP}
+          />
+          <path
+            d="M32 27c-5-4.8-6.5-11.5-3-13.5 3-1.5 5 5.2 3 13.5z"
+            fill={fill}
+          />
+          <path
+            d="M32 27c5-4.8 6.5-11.5 3-13.5-3-1.5-5 5.2-3 13.5z"
+            fill={fill}
+          />
+          <path
+            d="M32 26c-2.6-5.2-1.8-11.5 0-13 1.8 1.5 2.6 7.8 0 13z"
+            fill={LEAF_LIGHT}
+          />
+          {/* Tiny glazed ceramic pot */}
+          <path d="M22 28h20l-2 14a2.5 2.5 0 0 1-2.5 2.2h-11A2.5 2.5 0 0 1 24 42l-2-14z" fill={CREAM} />
+          <path d="M23.2 35h17.6" stroke={WOOD_WARM} strokeWidth="2.2" />
+          <rect x="20.5" y="26.5" width="23" height="3.2" rx="1.5" fill={WOOD_LIGHT} />
+        </>
+      );
+
+    case 'desk-clock':
+      return (
+        <>
+          <GroundShadow cx={32} cy={45.5} rx={18} ry={2.6} />
+          {/* Top snooze button */}
+          <rect x="27" y="12" width="10" height="3" rx="1.2" fill={CREAM} />
+          {/* Angled wooden feet */}
+          <path d="M19 40l-1.5 4M45 40l1.5 4" />
+          {/* Retro flip clock housing */}
+          <rect x="13" y="15" width="38" height="25" rx="4.5" fill={fill} />
+          {/* Left & right dark flip cards */}
+          <rect x="17" y="19.5" width="13.5" height="16" rx="2" fill="#2A314A" />
+          <rect x="33.5" y="19.5" width="13.5" height="16" rx="2" fill="#2A314A" />
+          {/* Glowing retro flip digits */}
+          <path
+            d="M21.2 23.2h5v8.6h-5zM37.5 23.2h5.2v4.3h-4.2m4.2 0v4.3h-5.2"
+            stroke={GLOW_WARM}
+            strokeWidth="1.5"
+          />
+          {/* Flip hinge crease */}
+          <path
+            d="M17 27.5h13.5M33.5 27.5h13.5"
+            stroke={CREAM}
+            strokeOpacity="0.45"
+            strokeWidth="1.2"
+          />
+        </>
+      );
+
+    case 'pc-tower':
+      return (
+        <>
+          <GroundShadow cx={32} cy={46.5} rx={15} ry={2.6} />
+          {/* Tower chassis */}
+          <rect x="18" y="8" width="28" height="36" rx="2.5" fill={fill} />
+          {/* Tempered glass window */}
+          <rect x="21.5" y="12" width="17.5" height="25" rx="1.5" fill="#252A3D" />
+          {/* Warm amber interior accent bar */}
+          <rect x="23.5" y="14.5" width="2.4" height="20" rx="1.2" fill="#FFB463" stroke="none" />
+          {/* Glowing internal cooling fan rings */}
+          <circle cx="32.5" cy="19.5" r="3.4" stroke={GLOW_WARM} strokeWidth="1.3" fill="none" />
+          <circle cx="32.5" cy="29.5" r="3.4" stroke={GLOW_WARM} strokeWidth="1.3" fill="none" />
+          {/* Front intake vent line & power LED */}
+          <path d="M42.5 14.5v21" strokeOpacity="0.45" />
+          <circle cx="42.5" cy="11.2" r="1" fill={GLOW_WARM} stroke="none" />
+          {/* Feet */}
+          <path d="M21 44v2M43 44v2" />
+        </>
+      );
+
+    case 'under-desk-drawer':
+      return (
+        <>
+          <GroundShadow cx={32} cy={46.5} rx={16} ry={2.5} />
+          {/* Pedestal cabinet body */}
+          <rect x="17" y="11" width="30" height="31" rx="2.5" fill={fill} />
+          {/* 3 Drawer fronts */}
+          <rect x="20" y="14.5" width="24" height="7" rx="1.2" fill={CREAM} fillOpacity="0.45" />
+          <rect x="20" y="23.2" width="24" height="7" rx="1.2" fill={CREAM} fillOpacity="0.45" />
+          <rect x="20" y="31.8" width="24" height="7.2" rx="1.2" fill={CREAM} fillOpacity="0.45" />
+          {/* Centered drawer handles */}
+          <path d="M29.5 18h5M29.5 26.7h5M29.5 35.4h5" />
+          {/* Caster wheels */}
+          <circle cx="22" cy="44" r="2" fill={INK} />
+          <circle cx="42" cy="44" r="2" fill={INK} />
+        </>
+      );
+
+    case 'trash-bin':
+      return (
+        <>
+          <GroundShadow cx={32} cy={45.5} rx={13} ry={2.6} />
+          {/* Tapered round slatted bin */}
+          <path
+            d="M19 15h26l-3.5 28.5a2 2 0 0 1-2 1.8h-15a2 2 0 0 1-2-1.8L19 15z"
+            fill={fill}
+          />
+          {/* Top rim & inner shadow */}
+          <ellipse cx="32" cy="15" rx="13" ry="3.2" fill={WOOD_WARM} />
+          <ellipse cx="32" cy="15" rx="10" ry="1.9" fill="#3B2B23" fillOpacity="0.42" stroke="none" />
+          {/* Vertical warm wood slats */}
+          <path
+            d="M24.5 18.5l1.5 26M29.5 18.8l.5 26M34.5 18.8l-.5 26M39.5 18.5l-1.5 26"
+            strokeOpacity="0.45"
+          />
+        </>
+      );
+
     case 'custom':
     default:
       return (

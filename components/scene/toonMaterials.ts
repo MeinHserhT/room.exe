@@ -41,6 +41,18 @@ const DEFAULT_HEIGHT_BY_SVG_KIND: Record<string, number> = {
   'rolling-cart': 80,
   'room-divider': 170,
   'air-comfort': 105,
+  monitor: 42,
+  'keyboard-set': 5,
+  laptop: 22,
+  'desk-lamp': 42,
+  'desk-speakers': 22,
+  'book-stack': 18,
+  'mug-tray': 12,
+  'mini-plant': 22,
+  'desk-clock': 18,
+  'pc-tower': 45,
+  'under-desk-drawer': 60,
+  'trash-bin': 32,
   custom: 75,
 };
 

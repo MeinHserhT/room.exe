@@ -29,10 +29,17 @@ import {
 } from '@/lib/catalog';
 import {
   BASE_GRID_CM,
+  MIN_TABLETOP_DIM_CM,
+  canItemFitUnderTable,
   clampOpeningOffset,
+  findSupportingSurfaceAt,
   getBoundaryAreaCm2,
+  getItemAabb,
+  getItemCorners,
+  getItemPlacementZone,
   getWallSegments,
   normalizeQuarterRotation,
+  polygonsIntersect,
   quantizeCmToStep,
   type QuarterRotation,
 } from '@/lib/geometry';
@@ -240,6 +247,7 @@ function ItemQuickSwap({
   const toggleLockItem = useLayoutStore((s) => s.toggleLockItem);
   const duplicateItem = useLayoutStore((s) => s.duplicateItem);
   const removeItem = useLayoutStore((s) => s.removeItem);
+  const setItemSurfaceMode = useLayoutStore((s) => s.setItemSurfaceMode);
 
   const locale = useUiStore((s) => s.locale);
   const selectItem = useUiStore((s) => s.selectItem);
@@ -248,6 +256,7 @@ function ItemQuickSwap({
   const showToast = useUiStore((s) => s.showToast);
 
   const tr = getTranslations(locale);
+  const activeVariant = useMemo(() => getActiveVariant({ project }), [project]);
   const currency = project.currency ?? 'VND';
   const currencySymbol = currency === 'VND' ? '₫' : '$';
 
@@ -256,6 +265,66 @@ function ItemQuickSwap({
     [item.presetId],
   );
   const svgKind = currentPreset?.svgKind ?? 'custom';
+  const placementZone = useMemo(() => getItemPlacementZone(item), [item]);
+  const minFootprintDimCm =
+    placementZone === 'surface' ? MIN_TABLETOP_DIM_CM : MIN_FURNITURE_DIM_CM;
+
+  const isOnSurface =
+    Boolean(item.supportItemId) || (item.elevationCm ?? 0) > 0;
+  const elevationCm = Math.round(item.elevationCm ?? 0);
+
+  const supportItem = useMemo(
+    () =>
+      item.supportItemId
+        ? activeVariant.items.find((other) => other.id === item.supportItemId) ??
+          null
+        : null,
+    [activeVariant.items, item.supportItemId],
+  );
+
+  const supportingSurfaceAtCurrent = useMemo(() => {
+    if (item.nonBlocking) return null;
+    const aabb = getItemAabb(item);
+    return findSupportingSurfaceAt({
+      item,
+      minXCm: aabb.minX,
+      minYCm: aabb.minY,
+      otherItems: activeVariant.items,
+    });
+  }, [activeVariant.items, item]);
+
+  const underTable = useMemo(() => {
+    if (isOnSurface || item.nonBlocking) return null;
+    const itemCorners = getItemCorners(item);
+    return (
+      activeVariant.items.find(
+        (other) =>
+          other.id !== item.id &&
+          canItemFitUnderTable(item, other) &&
+          polygonsIntersect(itemCorners, getItemCorners(other), 0.5),
+      ) ?? null
+    );
+  }, [activeVariant.items, isOnSurface, item]);
+
+  const canToggleSurfaceMode =
+    isOnSurface ||
+    (placementZone !== 'floor' && Boolean(supportingSurfaceAtCurrent));
+  const showPlacementLayerSection =
+    Boolean(item.supportItemId) ||
+    isOnSurface ||
+    Boolean(underTable) ||
+    canToggleSurfaceMode;
+
+  const handleSetSurfaceMode = (mode: 'surface' | 'floor') => {
+    if (item.locked) return;
+    if ((mode === 'surface' && isOnSurface) || (mode === 'floor' && !isOnSurface)) {
+      return;
+    }
+    const ok = setItemSurfaceMode(item.id, mode);
+    if (!ok) {
+      showToast(tr.surfaceControls.cannotSwitchLayer, 'error');
+    }
+  };
   const styleOptions = useMemo(
     () => (item.customModelId ? [] : getStyleVariantsForSvgKind(svgKind)),
     [item.customModelId, svgKind],
@@ -571,6 +640,68 @@ function ItemQuickSwap({
           </div>
         </section>
 
+        {/* Placement Layer (surface / under-table / floor) */}
+        {showPlacementLayerSection && (
+          <section className="space-y-2 border-t border-border-subtle pt-3.5">
+            <h3 className="text-[0.8125rem] font-semibold text-muted">
+              {tr.surfaceControls.layerLabel}
+            </h3>
+
+            {isOnSurface && supportItem ? (
+              <p className="text-[0.8125rem] font-medium tabular-nums text-ink">
+                {tr.surfaceControls.placedOn(supportItem.label, elevationCm)}
+              </p>
+            ) : underTable ? (
+              <p className="text-[0.8125rem] font-medium text-ink">
+                {tr.surfaceControls.tuckedUnder(underTable.label)}
+              </p>
+            ) : null}
+
+            {canToggleSurfaceMode && (
+              <>
+                <div
+                  role="radiogroup"
+                  aria-label={tr.surfaceControls.layerLabel}
+                  className="grid grid-cols-2 gap-0.5 rounded-[var(--radius-control)] border border-border-subtle bg-surface p-0.5"
+                >
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={isOnSurface}
+                    disabled={Boolean(item.locked)}
+                    onClick={() => handleSetSurfaceMode('surface')}
+                    className={`ui-press flex min-h-[44px] items-center justify-center rounded-[var(--radius-inner)] px-2 text-[0.8125rem] font-medium transition-[background-color,color] ui-ease disabled:cursor-not-allowed disabled:opacity-45 lg:min-h-0 lg:h-8 ${
+                      isOnSurface
+                        ? 'bg-panel text-accent shadow-[var(--shadow-sm)]'
+                        : 'text-muted hover:text-ink'
+                    }`}
+                  >
+                    <span className="truncate">{tr.surfaceControls.onSurface}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={!isOnSurface}
+                    disabled={Boolean(item.locked)}
+                    onClick={() => handleSetSurfaceMode('floor')}
+                    className={`ui-press flex min-h-[44px] items-center justify-center rounded-[var(--radius-inner)] px-2 text-[0.8125rem] font-medium transition-[background-color,color] ui-ease disabled:cursor-not-allowed disabled:opacity-45 lg:min-h-0 lg:h-8 ${
+                      !isOnSurface
+                        ? 'bg-panel text-accent shadow-[var(--shadow-sm)]'
+                        : 'text-muted hover:text-ink'
+                    }`}
+                  >
+                    <span className="truncate">{tr.surfaceControls.onFloor}</span>
+                  </button>
+                </div>
+
+                <p className="text-[0.8125rem] leading-snug text-muted">
+                  {tr.surfaceControls.altToggleHint}
+                </p>
+              </>
+            )}
+          </section>
+        )}
+
         {/* Quick Action Row */}
         <section className="grid grid-cols-2 gap-1.5 border-t border-border-subtle pt-3.5">
           <button
@@ -658,7 +789,7 @@ function ItemQuickSwap({
                     label={tr.inspector.widthLabel}
                     valueCm={item.width}
                     unit={unit}
-                    minCm={MIN_FURNITURE_DIM_CM}
+                    minCm={minFootprintDimCm}
                     maxCm={MAX_FURNITURE_DIM_CM}
                     stepCm={BASE_GRID_CM}
                     disabled={Boolean(item.locked)}
@@ -675,7 +806,7 @@ function ItemQuickSwap({
                     label={tr.inspector.depthLabel}
                     valueCm={item.depth}
                     unit={unit}
-                    minCm={MIN_FURNITURE_DIM_CM}
+                    minCm={minFootprintDimCm}
                     maxCm={MAX_FURNITURE_DIM_CM}
                     stepCm={BASE_GRID_CM}
                     disabled={Boolean(item.locked)}

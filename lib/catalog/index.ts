@@ -2,6 +2,7 @@ import type {
   CatalogPreset,
   FloorFinishId,
   ItemClearance,
+  ItemPlacementZone,
   Locale,
   PlacedItem,
   RoomStyle,
@@ -33,6 +34,7 @@ export interface CatalogCategory {
 
 export const ROOM_CATEGORIES: CatalogCategory[] = [
   { id: 'decor', label: { vi: 'Trang trí', en: 'Decor' } },
+  { id: 'tabletop', label: { vi: 'Đồ để bàn', en: 'Tabletop' } },
   { id: 'sleep', label: { vi: 'Giường ngủ', en: 'Sleep' } },
   { id: 'storage', label: { vi: 'Lưu trữ', en: 'Storage' } },
   { id: 'living', label: { vi: 'Làm việc & tiếp khách', en: 'Work & living' } },
@@ -212,6 +214,9 @@ export interface CreateItemFromPresetOptions {
   width?: number;
   depth?: number;
   height?: number;
+  elevationCm?: number;
+  supportItemId?: string;
+  placementZone?: ItemPlacementZone;
   label?: string;
   color?: string;
   styleVariant?: string;
@@ -241,6 +246,8 @@ export function createPlacedItemFromPreset(
     preset.defaultHeight ??
     getDefaultHeightForSvgKind(preset.svgKind);
 
+  const placementZone = options.placementZone ?? preset.placementZone;
+
   return {
     id: options.id,
     presetId: preset.id,
@@ -252,6 +259,9 @@ export function createPlacedItemFromPreset(
     depth: options.depth ?? preset.defaultDepth,
     height,
     rotation: options.rotation ?? 0,
+    ...(options.elevationCm !== undefined ? { elevationCm: options.elevationCm } : {}),
+    ...(options.supportItemId !== undefined ? { supportItemId: options.supportItemId } : {}),
+    ...(placementZone ? { placementZone } : {}),
     ...(clearance ? { clearance } : {}),
     color: options.color ?? preset.defaultColor,
     ...(styleVariant ? { styleVariant } : {}),
