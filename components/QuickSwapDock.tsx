@@ -28,9 +28,15 @@ import {
   getStyleVariantsForSvgKind,
 } from '@/lib/catalog';
 import {
+  GRID_CELL_CM,
   clampOpeningOffset,
+  formatTileDimensions,
   getBoundaryAreaCm2,
+  getRoomGridDimensions,
   getWallSegments,
+  normalizeQuarterRotation,
+  quantizeSizeToGrid,
+  type QuarterRotation,
 } from '@/lib/geometry';
 import type {
   DisplayUnit,
@@ -59,7 +65,6 @@ import {
 import {
   DEFAULT_ROOM_STYLE,
   getActiveVariant,
-  normalizeRotation,
   useLayoutStore,
 } from '@/store/useLayoutStore';
 import { useUiStore } from '@/store/useUiStore';
@@ -81,6 +86,7 @@ const DOOR_SWINGS: DoorSwing[] = [
   'out-right',
 ];
 
+const QUARTER_ROTATIONS: QuarterRotation[] = [0, 90, 180, 270];
 const LIGHTING_MOODS: LightingMood[] = ['morning', 'afternoon', 'night'];
 const MAX_PRICE = 1_000_000_000_000;
 
@@ -101,8 +107,10 @@ interface DraftLengthInputProps {
   unit: DisplayUnit;
   minCm: number;
   maxCm: number;
+  stepCm?: number;
+  helperText?: string;
   disabled?: boolean;
-  onCommitCm: (nextCm: number) => void;
+  onCommitCm: (nextCm: number) => boolean | void;
 }
 
 function parseDraftLengthCm(raw: string, unit: DisplayUnit): number | null {
@@ -122,6 +130,8 @@ function DraftLengthInput({
   unit,
   minCm,
   maxCm,
+  stepCm,
+  helperText,
   disabled,
   onCommitCm,
 }: DraftLengthInputProps) {
@@ -138,13 +148,24 @@ function DraftLengthInput({
   const commit = () => {
     const parsed = parseDraftLengthCm(draft, unit);
     if (parsed !== null && Number.isFinite(parsed)) {
-      const clamped = Math.min(maxCm, Math.max(minCm, parsed));
-      onCommitCm(clamped);
-      setDraft(String(cmToDisplayValue(clamped, unit)));
+      let clamped = Math.min(maxCm, Math.max(minCm, parsed));
+      if (stepCm === GRID_CELL_CM) {
+        const minCells = Math.max(1, Math.round(minCm / GRID_CELL_CM));
+        const maxCells = Math.max(minCells, Math.floor(maxCm / GRID_CELL_CM));
+        clamped = quantizeSizeToGrid(clamped, minCells, maxCells);
+      }
+      const accepted = onCommitCm(clamped);
+      if (accepted === false) {
+        setDraft(formatted);
+      } else {
+        setDraft(String(cmToDisplayValue(clamped, unit)));
+      }
     } else {
       setDraft(formatted);
     }
   };
+
+  const useNumericStep = stepCm !== undefined && unit === 'metric';
 
   return (
     <div>
@@ -157,8 +178,11 @@ function DraftLengthInput({
       <div className="relative">
         <input
           id={id}
-          type="text"
+          type={useNumericStep ? 'number' : 'text'}
           inputMode="decimal"
+          step={useNumericStep ? stepCm : undefined}
+          min={useNumericStep ? minCm : undefined}
+          max={useNumericStep ? maxCm : undefined}
           disabled={disabled}
           value={draft}
           onFocus={() => setFocused(true)}
@@ -184,6 +208,11 @@ function DraftLengthInput({
           {unit === 'metric' ? 'cm' : 'in'}
         </span>
       </div>
+      {helperText && (
+        <p className="mt-1 font-mono text-[0.75rem] tabular-nums text-muted">
+          {helperText}
+        </p>
+      )}
     </div>
   );
 }
@@ -248,11 +277,18 @@ function ItemQuickSwap({
     currentPreset?.defaultHeight ??
     getDefaultHeightForSvgKind(svgKind);
 
+  const currentQuarterRotation = normalizeQuarterRotation(item.rotation);
+  const widthTiles = Math.max(1, Math.round(item.width / GRID_CELL_CM));
+  const depthTiles = Math.max(1, Math.round(item.depth / GRID_CELL_CM));
+  const itemFootprintLabel = formatTileDimensions(
+    item.width,
+    item.depth,
+    locale,
+    currentQuarterRotation,
+  );
+
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [labelDraft, setLabelDraft] = useState(item.label);
-  const [rotationDraft, setRotationDraft] = useState(
-    String(Math.round(item.rotation)),
-  );
   const [priceDraft, setPriceDraft] = useState(
     item.price !== undefined ? String(item.price) : '',
   );
@@ -262,10 +298,6 @@ function ItemQuickSwap({
   useEffect(() => {
     setLabelDraft(item.label);
   }, [item.id, item.label]);
-
-  useEffect(() => {
-    setRotationDraft(String(Math.round(item.rotation)));
-  }, [item.id, item.rotation]);
 
   useEffect(() => {
     setPriceDraft(item.price !== undefined ? String(item.price) : '');
@@ -292,20 +324,21 @@ function ItemQuickSwap({
     }
   };
 
-  const commitRotation = () => {
-    const trimmed = rotationDraft.trim();
-    if (!trimmed) {
-      setRotationDraft(String(Math.round(item.rotation)));
-      return;
+  const handleRotate90 = () => {
+    if (item.locked) return;
+    const ok = rotateItem(item.id, 90);
+    if (!ok) {
+      showToast(tr.tileGrid.rotateBlocked, 'error');
     }
-    const parsed = Number(trimmed);
-    if (!Number.isFinite(parsed)) {
-      setRotationDraft(String(Math.round(item.rotation)));
-      return;
+  };
+
+  const handleSetQuarterRotation = (targetDeg: QuarterRotation) => {
+    if (item.locked || targetDeg === currentQuarterRotation) return;
+    const delta = ((targetDeg - currentQuarterRotation) % 360 + 360) % 360;
+    const ok = rotateItem(item.id, delta);
+    if (!ok) {
+      showToast(tr.tileGrid.rotateBlocked, 'error');
     }
-    const normalized = normalizeRotation(Math.round(parsed));
-    updateItem(item.id, { rotation: normalized });
-    setRotationDraft(String(normalized));
   };
 
   const commitPrice = () => {
@@ -356,6 +389,8 @@ function ItemQuickSwap({
     if (newId) {
       selectItem(newId);
       showToast(tr.toasts.itemDuplicated, 'info');
+    } else {
+      showToast(tr.tileGrid.placeNoSpace, 'error');
     }
   };
 
@@ -369,8 +404,8 @@ function ItemQuickSwap({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-panel">
-      {/* Header: inline editable name + close button */}
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border-subtle px-3 py-2.5">
+      {/* Header: inline editable name + tile footprint + close button */}
+      <div className="flex shrink-0 items-start justify-between gap-2 border-b border-border-subtle px-3 py-2.5">
         <div className="min-w-0 flex-1">
           <input
             type="text"
@@ -387,8 +422,13 @@ function ItemQuickSwap({
             aria-label={tr.inspector.nameLabel}
             className="h-8 w-full truncate rounded-[var(--radius-inner)] border border-transparent bg-transparent px-1.5 text-[0.9375rem] font-semibold tracking-[-0.015em] text-ink transition-[background-color,border-color] ui-ease hover:bg-surface focus:border-border-strong focus:bg-panel"
           />
+          <p className="mt-0.5 flex flex-wrap items-center gap-1.5 px-1.5 font-mono text-[0.8125rem] tabular-nums text-muted">
+            <span className="font-medium text-accent">{itemFootprintLabel}</span>
+            <span aria-hidden="true">·</span>
+            <span>{formatDimensions(item.width, item.depth, unit)}</span>
+          </p>
           {item.customModelName && (
-            <p className="flex items-center gap-1 px-1.5 text-[0.8125rem] text-muted">
+            <p className="mt-0.5 flex items-center gap-1 px-1.5 text-[0.8125rem] text-muted">
               <Box className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
               <span className="truncate">{item.customModelName}</span>
             </p>
@@ -471,8 +511,12 @@ function ItemQuickSwap({
                   (p) => p.id === e.target.value,
                 );
                 if (nextPreset && nextPreset.id !== item.presetId) {
-                  swapItemPreset(item.id, nextPreset, locale);
-                  showToast(tr.toasts.itemSwapped, 'info');
+                  const swapped = swapItemPreset(item.id, nextPreset, locale);
+                  if (swapped) {
+                    showToast(tr.toasts.itemSwapped, 'info');
+                  } else {
+                    showToast(tr.tileGrid.placeNoSpace, 'error');
+                  }
                 }
               }}
               className="h-11 w-full rounded-[var(--radius-control)] border border-border-subtle bg-surface px-2.5 text-[0.875rem] text-ink transition-[background-color,border-color] ui-ease focus:border-border-strong focus:bg-panel disabled:cursor-not-allowed disabled:opacity-55 lg:h-9"
@@ -480,6 +524,12 @@ function ItemQuickSwap({
               {sameCategoryPresets.map((preset) => (
                 <option key={preset.id} value={preset.id}>
                   {preset.name[locale]} (
+                  {formatTileDimensions(
+                    preset.defaultWidth,
+                    preset.defaultDepth,
+                    locale,
+                  )}{' '}
+                  ·{' '}
                   {formatDimensions(
                     preset.defaultWidth,
                     preset.defaultDepth,
@@ -541,7 +591,7 @@ function ItemQuickSwap({
           <button
             type="button"
             disabled={Boolean(item.locked)}
-            onClick={() => rotateItem(item.id, 90)}
+            onClick={handleRotate90}
             className="ui-press inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-2.5 text-[0.8125rem] font-medium text-ink hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-45 lg:min-h-0 lg:h-9"
           >
             <RotateCw className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -598,7 +648,7 @@ function ItemQuickSwap({
             <span className="truncate">{tr.quickSwap.detailsAndSize}</span>
             <span className="flex shrink-0 items-center gap-1.5">
               <span className="font-mono text-[0.8125rem] font-normal tabular-nums text-muted">
-                {formatDimensions(item.width, item.depth, unit)}
+                {itemFootprintLabel}
               </span>
               <ChevronDown
                 aria-hidden="true"
@@ -623,24 +673,36 @@ function ItemQuickSwap({
                     label={tr.inspector.widthLabel}
                     valueCm={item.width}
                     unit={unit}
-                    minCm={15}
+                    minCm={GRID_CELL_CM}
                     maxCm={1000}
+                    stepCm={GRID_CELL_CM}
+                    helperText={`${widthTiles} ${tr.tileGrid.tileUnit}`}
                     disabled={Boolean(item.locked)}
-                    onCommitCm={(nextCm) =>
-                      updateItem(item.id, { width: nextCm })
-                    }
+                    onCommitCm={(nextCm) => {
+                      const ok = updateItem(item.id, { width: nextCm });
+                      if (!ok) {
+                        showToast(tr.tileGrid.placeNoSpace, 'error');
+                      }
+                      return ok;
+                    }}
                   />
                   <DraftLengthInput
                     id="quickswap-item-depth"
                     label={tr.inspector.depthLabel}
                     valueCm={item.depth}
                     unit={unit}
-                    minCm={15}
+                    minCm={GRID_CELL_CM}
                     maxCm={1000}
+                    stepCm={GRID_CELL_CM}
+                    helperText={`${depthTiles} ${tr.tileGrid.tileUnit}`}
                     disabled={Boolean(item.locked)}
-                    onCommitCm={(nextCm) =>
-                      updateItem(item.id, { depth: nextCm })
-                    }
+                    onCommitCm={(nextCm) => {
+                      const ok = updateItem(item.id, { depth: nextCm });
+                      if (!ok) {
+                        showToast(tr.tileGrid.placeNoSpace, 'error');
+                      }
+                      return ok;
+                    }}
                   />
                   <DraftLengthInput
                     id="quickswap-item-height"
@@ -656,67 +718,64 @@ function ItemQuickSwap({
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label
-                      htmlFor="quickswap-item-rotation"
-                      className="mb-1 block text-[0.8125rem] font-medium text-muted"
-                    >
-                      {tr.inspector.rotationLabel}
-                    </label>
-                    <div className="relative">
-                      <input
-                        id="quickswap-item-rotation"
-                        type="text"
-                        inputMode="numeric"
-                        disabled={Boolean(item.locked)}
-                        value={rotationDraft}
-                        onChange={(e) => setRotationDraft(e.target.value)}
-                        onBlur={commitRotation}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') e.currentTarget.blur();
-                          if (e.key === 'Escape') {
-                            setRotationDraft(String(Math.round(item.rotation)));
-                            e.currentTarget.blur();
-                          }
-                        }}
-                        className="h-9 w-full rounded-[var(--radius-control)] border border-border-subtle bg-surface pl-2.5 pr-7 font-mono text-[0.8125rem] tabular-nums text-ink transition-[background-color,border-color] ui-ease focus:border-border-strong focus:bg-panel disabled:cursor-not-allowed disabled:opacity-55"
-                      />
-                      <span
-                        aria-hidden="true"
-                        className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 font-mono text-[0.8125rem] text-muted"
-                      >
-                        °
-                      </span>
-                    </div>
+                {/* 4-Way Quarter-Turn Rotation Control */}
+                <div>
+                  <span className="mb-1 block text-[0.8125rem] font-medium text-muted">
+                    {tr.inspector.rotationLabel}
+                  </span>
+                  <div
+                    role="radiogroup"
+                    aria-label={tr.inspector.rotationLabel}
+                    className="grid grid-cols-4 gap-0.5 rounded-[var(--radius-control)] border border-border-subtle bg-surface p-0.5"
+                  >
+                    {QUARTER_ROTATIONS.map((deg) => {
+                      const active = currentQuarterRotation === deg;
+                      return (
+                        <button
+                          key={deg}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          disabled={Boolean(item.locked)}
+                          onClick={() => handleSetQuarterRotation(deg)}
+                          className={`ui-press flex min-h-[44px] items-center justify-center rounded-[var(--radius-inner)] font-mono text-[0.8125rem] font-medium tabular-nums transition-[background-color,color] ui-ease disabled:cursor-not-allowed disabled:opacity-45 lg:min-h-0 lg:h-8 ${
+                            active
+                              ? 'bg-panel text-accent shadow-[var(--shadow-sm)]'
+                              : 'text-muted hover:text-ink'
+                          }`}
+                        >
+                          {deg}°
+                        </button>
+                      );
+                    })}
                   </div>
-
-                  <DraftLengthInput
-                    id="quickswap-item-clearance"
-                    label={tr.inspector.clearanceFront}
-                    valueCm={item.clearance?.front ?? 0}
-                    unit={unit}
-                    minCm={0}
-                    maxCm={200}
-                    onCommitCm={(nextCm) => {
-                      const current = item.clearance ?? {};
-                      if (nextCm <= 0) {
-                        const { front: _removed, ...rest } = current;
-                        void _removed;
-                        const hasOthers = Object.values(rest).some(
-                          (v) => v !== undefined && v > 0,
-                        );
-                        updateItem(item.id, {
-                          clearance: hasOthers ? rest : undefined,
-                        });
-                      } else {
-                        updateItem(item.id, {
-                          clearance: { ...current, front: nextCm },
-                        });
-                      }
-                    }}
-                  />
                 </div>
+
+                <DraftLengthInput
+                  id="quickswap-item-clearance"
+                  label={tr.inspector.clearanceFront}
+                  valueCm={item.clearance?.front ?? 0}
+                  unit={unit}
+                  minCm={0}
+                  maxCm={200}
+                  onCommitCm={(nextCm) => {
+                    const current = item.clearance ?? {};
+                    if (nextCm <= 0) {
+                      const { front: _removed, ...rest } = current;
+                      void _removed;
+                      const hasOthers = Object.values(rest).some(
+                        (v) => v !== undefined && v > 0,
+                      );
+                      updateItem(item.id, {
+                        clearance: hasOthers ? rest : undefined,
+                      });
+                    } else {
+                      updateItem(item.id, {
+                        clearance: { ...current, front: nextCm },
+                      });
+                    }
+                  }}
+                />
 
                 {/* Price */}
                 <div>
@@ -1220,6 +1279,15 @@ export function QuickSwapContent({
             <dd className="font-mono text-[0.8125rem] tabular-nums text-ink">
               {formatWallLength(activeVariant.boundary.width, project.unit)} ×{' '}
               {formatWallLength(activeVariant.boundary.height, project.unit)}
+            </dd>
+          </div>
+          <div className="flex items-center justify-between py-2">
+            <dt className="text-muted">{tr.tileGrid.floorGridLabel}</dt>
+            <dd className="font-mono text-[0.8125rem] tabular-nums text-ink">
+              {(() => {
+                const grid = getRoomGridDimensions(activeVariant.boundary);
+                return tr.tileGrid.roomGridSummary(grid.cols, grid.rows);
+              })()}
             </dd>
           </div>
           <div className="flex items-center justify-between py-2">

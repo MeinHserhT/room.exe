@@ -2,23 +2,34 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
-import { getBoundaryAreaCm2, getBoundaryPolygon } from '@/lib/geometry';
+import {
+  GRID_CELL_CM,
+  getBoundaryAreaCm2,
+  getBoundaryPolygon,
+  getRoomGridDimensions,
+  quantizeBoundaryToGrid,
+  quantizeSizeToGrid,
+} from '@/lib/geometry';
 import type { BoundaryShape, CornerId } from '@/lib/geometry/types';
 import { getTranslations } from '@/lib/i18n';
 import {
   cmToDisplayValue,
   displayValueToCm,
   formatArea,
-  formatWallLength,
+  formatDimensions,
   parseLengthInput,
 } from '@/lib/units';
 import { getActiveVariant, useLayoutStore } from '@/store/useLayoutStore';
 import { useUiStore } from '@/store/useUiStore';
 
 const MIN_ROOM_CM = 120;
-const MAX_ROOM_CM = 2000;
-const MIN_CUT_CM = 40;
-const MIN_REMAINING_WALL_CM = 80;
+const MIN_ROOM_CELLS = 5;
+const MAX_ROOM_CELLS = 80;
+const MAX_ROOM_CM = MAX_ROOM_CELLS * GRID_CELL_CM;
+const MIN_CUT_CELLS = 1;
+const MIN_CUT_CM = MIN_CUT_CELLS * GRID_CELL_CM;
+const MIN_REMAINING_WALL_CELLS = 3;
+const MIN_REMAINING_WALL_CM = MIN_REMAINING_WALL_CELLS * GRID_CELL_CM;
 
 const CORNERS: CornerId[] = ['tl', 'tr', 'bl', 'br'];
 
@@ -75,14 +86,14 @@ export function RoomConfigModal() {
   const [shapeType, setShapeType] = useState<'rect' | 'l-shape'>('rect');
   const [widthInput, setWidthInput] = useState('350');
   const [heightInput, setHeightInput] = useState('450');
-  const [cutWidthInput, setCutWidthInput] = useState('120');
-  const [cutHeightInput, setCutHeightInput] = useState('140');
+  const [cutWidthInput, setCutWidthInput] = useState('125');
+  const [cutHeightInput, setCutHeightInput] = useState('150');
   const [cutCorner, setCutCorner] = useState<CornerId>('tr');
 
   // Re-initialize draft values whenever modal opens
   useEffect(() => {
     if (!isOpen) return;
-    const b = activeVariant.boundary;
+    const b = quantizeBoundaryToGrid(activeVariant.boundary);
     setShapeType(b.type);
     setWidthInput(String(cmToDisplayValue(b.width, project.unit)));
     setHeightInput(String(cmToDisplayValue(b.height, project.unit)));
@@ -91,13 +102,23 @@ export function RoomConfigModal() {
       setCutHeightInput(String(cmToDisplayValue(b.cutHeight, project.unit)));
       setCutCorner(b.cutCorner);
     } else {
-      const defaultCutW = Math.max(
-        MIN_CUT_CM,
-        Math.min(120, Math.round(b.width / 3)),
+      const maxCutWCells = Math.max(
+        MIN_CUT_CELLS,
+        Math.floor(b.width / GRID_CELL_CM) - MIN_REMAINING_WALL_CELLS,
       );
-      const defaultCutH = Math.max(
-        MIN_CUT_CM,
-        Math.min(140, Math.round(b.height / 3)),
+      const maxCutHCells = Math.max(
+        MIN_CUT_CELLS,
+        Math.floor(b.height / GRID_CELL_CM) - MIN_REMAINING_WALL_CELLS,
+      );
+      const defaultCutW = quantizeSizeToGrid(
+        Math.min(125, Math.round(b.width / 3)),
+        MIN_CUT_CELLS,
+        maxCutWCells,
+      );
+      const defaultCutH = quantizeSizeToGrid(
+        Math.min(150, Math.round(b.height / 3)),
+        MIN_CUT_CELLS,
+        maxCutHCells,
       );
       setCutWidthInput(String(cmToDisplayValue(defaultCutW, project.unit)));
       setCutHeightInput(String(cmToDisplayValue(defaultCutH, project.unit)));
@@ -146,13 +167,15 @@ export function RoomConfigModal() {
     }
 
     if (shapeType === 'l-shape') {
+      const qW = quantizeSizeToGrid(parsedWidth, MIN_ROOM_CELLS, MAX_ROOM_CELLS);
+      const qH = quantizeSizeToGrid(parsedHeight, MIN_ROOM_CELLS, MAX_ROOM_CELLS);
       if (
         parsedCutWidth === null ||
         parsedCutHeight === null ||
         parsedCutWidth < MIN_CUT_CM ||
         parsedCutHeight < MIN_CUT_CM ||
-        parsedCutWidth > parsedWidth - MIN_REMAINING_WALL_CM ||
-        parsedCutHeight > parsedHeight - MIN_REMAINING_WALL_CM
+        parsedCutWidth > qW - MIN_REMAINING_WALL_CM ||
+        parsedCutHeight > qH - MIN_REMAINING_WALL_CM
       ) {
         return tr.roomConfig.validationCutTooLarge;
       }
@@ -169,34 +192,50 @@ export function RoomConfigModal() {
     tr.roomConfig.validationCutTooLarge,
   ]);
 
-  // Safe clamped boundary for live SVG preview
+  // Safe quantized 25 cm tile boundary for live SVG preview and submission
   const previewBoundary: BoundaryShape = useMemo(() => {
-    const safeW = Math.min(
-      MAX_ROOM_CM,
-      Math.max(MIN_ROOM_CM, parsedWidth ?? activeVariant.boundary.width),
+    const safeW = quantizeSizeToGrid(
+      parsedWidth ?? activeVariant.boundary.width,
+      MIN_ROOM_CELLS,
+      MAX_ROOM_CELLS,
     );
-    const safeH = Math.min(
-      MAX_ROOM_CM,
-      Math.max(MIN_ROOM_CM, parsedHeight ?? activeVariant.boundary.height),
+    const safeH = quantizeSizeToGrid(
+      parsedHeight ?? activeVariant.boundary.height,
+      MIN_ROOM_CELLS,
+      MAX_ROOM_CELLS,
     );
 
     if (shapeType === 'rect') {
       return { type: 'rect', width: safeW, height: safeH };
     }
 
-    const maxCutW = Math.max(MIN_CUT_CM, safeW - MIN_REMAINING_WALL_CM);
-    const maxCutH = Math.max(MIN_CUT_CM, safeH - MIN_REMAINING_WALL_CM);
-    const safeCutW = Math.min(maxCutW, Math.max(MIN_CUT_CM, parsedCutWidth ?? 120));
-    const safeCutH = Math.min(maxCutH, Math.max(MIN_CUT_CM, parsedCutHeight ?? 140));
+    const maxCutWCells = Math.max(
+      MIN_CUT_CELLS,
+      Math.floor(safeW / GRID_CELL_CM) - MIN_REMAINING_WALL_CELLS,
+    );
+    const maxCutHCells = Math.max(
+      MIN_CUT_CELLS,
+      Math.floor(safeH / GRID_CELL_CM) - MIN_REMAINING_WALL_CELLS,
+    );
+    const safeCutW = quantizeSizeToGrid(
+      parsedCutWidth ?? 125,
+      MIN_CUT_CELLS,
+      maxCutWCells,
+    );
+    const safeCutH = quantizeSizeToGrid(
+      parsedCutHeight ?? 150,
+      MIN_CUT_CELLS,
+      maxCutHCells,
+    );
 
-    return {
+    return quantizeBoundaryToGrid({
       type: 'l-shape',
       width: safeW,
       height: safeH,
       cutWidth: safeCutW,
       cutHeight: safeCutH,
       cutCorner,
-    };
+    });
   }, [
     shapeType,
     parsedWidth,
@@ -218,6 +257,27 @@ export function RoomConfigModal() {
     [previewBoundary],
   );
 
+  const previewGrid = useMemo(
+    () => getRoomGridDimensions(previewBoundary),
+    [previewBoundary],
+  );
+
+  const snapRoomInput = (
+    raw: string,
+    minCells: number,
+    maxCells: number,
+    fallbackCm: number,
+    setter: React.Dispatch<React.SetStateAction<string>>,
+  ) => {
+    const parsed = parseFieldCm(raw);
+    const quantized = quantizeSizeToGrid(
+      parsed ?? fallbackCm,
+      minCells,
+      maxCells,
+    );
+    setter(String(cmToDisplayValue(quantized, project.unit)));
+  };
+
   const svgPad = Math.max(previewBoundary.width, previewBoundary.height) * 0.14;
   const viewBox = `${-svgPad} ${-svgPad} ${previewBoundary.width + svgPad * 2} ${
     previewBoundary.height + svgPad * 2
@@ -232,6 +292,15 @@ export function RoomConfigModal() {
   };
 
   const unitSuffix = project.unit === 'metric' ? tr.topBar.unitMetric : tr.topBar.unitImperial;
+  const isMetric = project.unit === 'metric';
+  const maxCutWidthCells = Math.max(
+    MIN_CUT_CELLS,
+    previewGrid.cols - MIN_REMAINING_WALL_CELLS,
+  );
+  const maxCutHeightCells = Math.max(
+    MIN_CUT_CELLS,
+    previewGrid.rows - MIN_REMAINING_WALL_CELLS,
+  );
 
   return (
     <div
@@ -327,16 +396,33 @@ export function RoomConfigModal() {
               <div>
                 <label
                   htmlFor="room-cfg-width"
-                  className="mb-1 block text-[0.8125rem] font-medium text-muted"
+                  className="mb-1 flex items-center justify-between text-[0.8125rem] font-medium text-muted"
                 >
-                  {tr.roomConfig.widthLabel} ({unitSuffix})
+                  <span>
+                    {tr.roomConfig.widthLabel} ({unitSuffix})
+                  </span>
+                  <span className="font-mono text-[0.75rem] tabular-nums">
+                    {previewGrid.cols} {tr.tileGrid.tileUnit}
+                  </span>
                 </label>
                 <input
                   id="room-cfg-width"
-                  type="text"
+                  type={isMetric ? 'number' : 'text'}
                   inputMode="decimal"
+                  step={isMetric ? GRID_CELL_CM : undefined}
+                  min={isMetric ? MIN_ROOM_CELLS * GRID_CELL_CM : undefined}
+                  max={isMetric ? MAX_ROOM_CM : undefined}
                   value={widthInput}
                   onChange={(e) => setWidthInput(e.target.value)}
+                  onBlur={() =>
+                    snapRoomInput(
+                      widthInput,
+                      MIN_ROOM_CELLS,
+                      MAX_ROOM_CELLS,
+                      activeVariant.boundary.width,
+                      setWidthInput,
+                    )
+                  }
                   className="h-9 w-full rounded-[var(--radius-control)] border border-border-subtle bg-surface px-3 font-mono text-[0.875rem] tabular-nums text-ink transition-[background-color,border-color] ui-ease focus:border-border-strong focus:bg-panel"
                 />
               </div>
@@ -344,16 +430,33 @@ export function RoomConfigModal() {
               <div>
                 <label
                   htmlFor="room-cfg-height"
-                  className="mb-1 block text-[0.8125rem] font-medium text-muted"
+                  className="mb-1 flex items-center justify-between text-[0.8125rem] font-medium text-muted"
                 >
-                  {tr.roomConfig.heightLabel} ({unitSuffix})
+                  <span>
+                    {tr.roomConfig.heightLabel} ({unitSuffix})
+                  </span>
+                  <span className="font-mono text-[0.75rem] tabular-nums">
+                    {previewGrid.rows} {tr.tileGrid.tileUnit}
+                  </span>
                 </label>
                 <input
                   id="room-cfg-height"
-                  type="text"
+                  type={isMetric ? 'number' : 'text'}
                   inputMode="decimal"
+                  step={isMetric ? GRID_CELL_CM : undefined}
+                  min={isMetric ? MIN_ROOM_CELLS * GRID_CELL_CM : undefined}
+                  max={isMetric ? MAX_ROOM_CM : undefined}
                   value={heightInput}
                   onChange={(e) => setHeightInput(e.target.value)}
+                  onBlur={() =>
+                    snapRoomInput(
+                      heightInput,
+                      MIN_ROOM_CELLS,
+                      MAX_ROOM_CELLS,
+                      activeVariant.boundary.height,
+                      setHeightInput,
+                    )
+                  }
                   className="h-9 w-full rounded-[var(--radius-control)] border border-border-subtle bg-surface px-3 font-mono text-[0.875rem] tabular-nums text-ink transition-[background-color,border-color] ui-ease focus:border-border-strong focus:bg-panel"
                 />
               </div>
@@ -366,16 +469,36 @@ export function RoomConfigModal() {
                   <div>
                     <label
                       htmlFor="room-cfg-cut-width"
-                      className="mb-1 block text-[0.8125rem] font-medium text-muted"
+                      className="mb-1 flex items-center justify-between text-[0.8125rem] font-medium text-muted"
                     >
-                      {tr.roomConfig.cutWidthLabel} ({unitSuffix})
+                      <span>
+                        {tr.roomConfig.cutWidthLabel} ({unitSuffix})
+                      </span>
+                      {previewBoundary.type === 'l-shape' && (
+                        <span className="font-mono text-[0.75rem] tabular-nums">
+                          {Math.round(previewBoundary.cutWidth / GRID_CELL_CM)}{' '}
+                          {tr.tileGrid.tileUnit}
+                        </span>
+                      )}
                     </label>
                     <input
                       id="room-cfg-cut-width"
-                      type="text"
+                      type={isMetric ? 'number' : 'text'}
                       inputMode="decimal"
+                      step={isMetric ? GRID_CELL_CM : undefined}
+                      min={isMetric ? MIN_CUT_CM : undefined}
+                      max={isMetric ? maxCutWidthCells * GRID_CELL_CM : undefined}
                       value={cutWidthInput}
                       onChange={(e) => setCutWidthInput(e.target.value)}
+                      onBlur={() =>
+                        snapRoomInput(
+                          cutWidthInput,
+                          MIN_CUT_CELLS,
+                          maxCutWidthCells,
+                          125,
+                          setCutWidthInput,
+                        )
+                      }
                       className="h-9 w-full rounded-[var(--radius-control)] border border-border-subtle bg-surface px-3 font-mono text-[0.875rem] tabular-nums text-ink transition-[background-color,border-color] ui-ease focus:border-border-strong focus:bg-panel"
                     />
                   </div>
@@ -383,16 +506,36 @@ export function RoomConfigModal() {
                   <div>
                     <label
                       htmlFor="room-cfg-cut-height"
-                      className="mb-1 block text-[0.8125rem] font-medium text-muted"
+                      className="mb-1 flex items-center justify-between text-[0.8125rem] font-medium text-muted"
                     >
-                      {tr.roomConfig.cutHeightLabel} ({unitSuffix})
+                      <span>
+                        {tr.roomConfig.cutHeightLabel} ({unitSuffix})
+                      </span>
+                      {previewBoundary.type === 'l-shape' && (
+                        <span className="font-mono text-[0.75rem] tabular-nums">
+                          {Math.round(previewBoundary.cutHeight / GRID_CELL_CM)}{' '}
+                          {tr.tileGrid.tileUnit}
+                        </span>
+                      )}
                     </label>
                     <input
                       id="room-cfg-cut-height"
-                      type="text"
+                      type={isMetric ? 'number' : 'text'}
                       inputMode="decimal"
+                      step={isMetric ? GRID_CELL_CM : undefined}
+                      min={isMetric ? MIN_CUT_CM : undefined}
+                      max={isMetric ? maxCutHeightCells * GRID_CELL_CM : undefined}
                       value={cutHeightInput}
                       onChange={(e) => setCutHeightInput(e.target.value)}
+                      onBlur={() =>
+                        snapRoomInput(
+                          cutHeightInput,
+                          MIN_CUT_CELLS,
+                          maxCutHeightCells,
+                          150,
+                          setCutHeightInput,
+                        )
+                      }
                       className="h-9 w-full rounded-[var(--radius-control)] border border-border-subtle bg-surface px-3 font-mono text-[0.875rem] tabular-nums text-ink transition-[background-color,border-color] ui-ease focus:border-border-strong focus:bg-panel"
                     />
                   </div>
@@ -432,16 +575,35 @@ export function RoomConfigModal() {
               </div>
             )}
 
-            {/* Live Mini SVG Blueprint Preview */}
+            {/* Live Mini SVG Blueprint Preview with 25 cm Tile Grid */}
             <div className="flex items-center justify-between gap-4 rounded-[var(--radius-control)] bg-canvas px-4 py-3">
               <svg
                 viewBox={viewBox}
                 className="h-28 w-36 shrink-0"
                 aria-hidden="true"
               >
+                <defs>
+                  <pattern
+                    id="room-config-tile-grid"
+                    width={GRID_CELL_CM}
+                    height={GRID_CELL_CM}
+                    patternUnits="userSpaceOnUse"
+                  >
+                    <path
+                      d={`M ${GRID_CELL_CM} 0 L 0 0 0 ${GRID_CELL_CM}`}
+                      fill="none"
+                      stroke="var(--canvas-grid-major)"
+                      strokeWidth={Math.max(previewBoundary.width, previewBoundary.height) * 0.005}
+                    />
+                  </pattern>
+                </defs>
                 <polygon
                   points={previewPolygonPoints}
                   fill="var(--canvas-floor)"
+                />
+                <polygon
+                  points={previewPolygonPoints}
+                  fill="url(#room-config-tile-grid)"
                   stroke="var(--canvas-wall)"
                   strokeWidth={Math.max(previewBoundary.width, previewBoundary.height) * 0.024}
                   strokeLinejoin="miter"
@@ -455,9 +617,22 @@ export function RoomConfigModal() {
                 <p className="font-mono text-[1rem] font-semibold tabular-nums text-ink">
                   {formatArea(previewAreaCm2, project.unit)}
                 </p>
-                <p className="font-mono text-[0.8125rem] tabular-nums text-muted">
-                  {formatWallLength(previewBoundary.width, project.unit)} ×{' '}
-                  {formatWallLength(previewBoundary.height, project.unit)}
+                <p className="font-mono text-[0.8125rem] tabular-nums text-ink">
+                  <span className="font-medium text-accent">
+                    {tr.tileGrid.roomGridSummary(
+                      previewGrid.cols,
+                      previewGrid.rows,
+                    )}
+                  </span>{' '}
+                  ·{' '}
+                  {formatDimensions(
+                    previewBoundary.width,
+                    previewBoundary.height,
+                    project.unit,
+                  )}
+                </p>
+                <p className="font-mono text-[0.75rem] tabular-nums text-muted">
+                  {tr.tileGrid.cellSizeLabel}
                 </p>
               </div>
             </div>

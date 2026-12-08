@@ -34,10 +34,14 @@ import {
   type CustomModelMeta,
 } from '@/lib/custom-models';
 import {
+  GRID_CELL_CM,
   clampOpeningOffset,
-  computeSnappedPosition,
+  findNearestValidTilePlacement,
+  formatTileDimensions,
   getBoundaryRects,
+  getItemEffectiveTileSize,
   getWallSegments,
+  quantizeSizeToGrid,
 } from '@/lib/geometry';
 import type {
   CatalogPreset,
@@ -64,8 +68,10 @@ export interface CatalogDrawerContentProps {
   onAfterAdd?: () => void;
 }
 
-const MIN_CUSTOM_DIM_CM = 15;
-const MAX_CUSTOM_DIM_CM = 600;
+const MIN_CUSTOM_DIM_CELLS = 1;
+const MAX_CUSTOM_DIM_CELLS = 24;
+const MIN_CUSTOM_DIM_CM = MIN_CUSTOM_DIM_CELLS * GRID_CELL_CM;
+const MAX_CUSTOM_DIM_CM = MAX_CUSTOM_DIM_CELLS * GRID_CELL_CM;
 
 function parseSafeCustomCm(raw: string, unit: DisplayUnit): number | null {
   const trimmed = raw.trim();
@@ -78,8 +84,8 @@ function parseSafeCustomCm(raw: string, unit: DisplayUnit): number | null {
 }
 
 function clampCustomDim(cm: number | null, fallback: number): number {
-  if (cm === null || !Number.isFinite(cm) || cm <= 0) return fallback;
-  return Math.min(MAX_CUSTOM_DIM_CM, Math.max(MIN_CUSTOM_DIM_CM, cm));
+  const source = cm === null || !Number.isFinite(cm) || cm <= 0 ? fallback : cm;
+  return quantizeSizeToGrid(source, MIN_CUSTOM_DIM_CELLS, MAX_CUSTOM_DIM_CELLS);
 }
 
 function clampCustomHeight(cm: number | null, fallback: number): number {
@@ -160,15 +166,15 @@ export function CatalogDrawerContent({
   // Tab 1: Furniture search
   const [query, setQuery] = useState('');
 
-  // Tab 3: Upload .glb/.gltf state
+  // Tab 3: Upload .glb/.gltf state (defaults quantized to 25 cm tile multiples)
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [modelName, setModelName] = useState('');
   const [modelWidthInput, setModelWidthInput] = useState(() =>
-    String(cmToDisplayValue(80, project.unit)),
+    String(cmToDisplayValue(75, project.unit)),
   );
   const [modelDepthInput, setModelDepthInput] = useState(() =>
-    String(cmToDisplayValue(80, project.unit)),
+    String(cmToDisplayValue(75, project.unit)),
   );
   const [modelHeightInput, setModelHeightInput] = useState(() =>
     String(cmToDisplayValue(90, project.unit)),
@@ -178,7 +184,7 @@ export function CatalogDrawerContent({
   const [isDragOverDropzone, setIsDragOverDropzone] = useState(false);
   const [storedModels, setStoredModels] = useState<CustomModelMeta[]>([]);
 
-  // Tab 3: Custom box furniture state
+  // Tab 3: Custom box furniture state (defaults quantized to 25 cm tile multiples)
   const [customBoxOpen, setCustomBoxOpen] = useState(false);
   const [customName, setCustomName] = useState('');
   const [customWidthInput, setCustomWidthInput] = useState(() =>
@@ -216,8 +222,8 @@ export function CatalogDrawerContent({
     convertField(setCustomWidthInput, 100);
     convertField(setCustomDepthInput, 50);
     convertField(setCustomHeightInput, 75, true);
-    convertField(setModelWidthInput, 80);
-    convertField(setModelDepthInput, 80);
+    convertField(setModelWidthInput, 75);
+    convertField(setModelDepthInput, 75);
     convertField(setModelHeightInput, 90, true);
   }, [project.unit]);
 
@@ -258,65 +264,72 @@ export function CatalogDrawerContent({
     return groups;
   }, [filteredPresets, locale]);
 
-  const computeCenterPlacement = (width: number, depth: number) => {
+  const findCenterTilePlacement = (
+    width: number,
+    depth: number,
+    nonBlocking?: boolean,
+  ) => {
     const rects = getBoundaryRects(activeVariant.boundary);
     const largest = rects.reduce((best, r) =>
       r.width * r.height > best.width * best.height ? r : best,
     );
 
-    let rawX = largest.x + (largest.width - width) / 2;
-    let rawY = largest.y + (largest.height - depth) / 2;
-
-    let attempts = 0;
-    while (
-      attempts < 6 &&
-      activeVariant.items.some(
-        (existing) =>
-          Math.abs(existing.x - rawX) < 10 && Math.abs(existing.y - rawY) < 10,
-      )
-    ) {
-      rawX += 15;
-      rawY += 15;
-      attempts += 1;
-    }
-
-    const probeItem = {
-      id: 'draft',
-      presetId: 'custom',
-      category: 'custom',
-      label: '',
-      x: rawX,
-      y: rawY,
-      width,
-      depth,
+    const quantizedW = quantizeSizeToGrid(width, 1, 80);
+    const quantizedD = quantizeSizeToGrid(depth, 1, 80);
+    const { effWidthCm, effDepthCm } = getItemEffectiveTileSize({
+      width: quantizedW,
+      depth: quantizedD,
       rotation: 0,
-      color: DEFAULT_CUSTOM_COLOR,
-    };
-
-    const snapped = computeSnappedPosition({
-      item: probeItem,
-      rawX,
-      rawY,
-      boundary: activeVariant.boundary,
-      otherItems: activeVariant.items,
-      mode: 'room',
     });
 
-    return { x: snapped.x, y: snapped.y };
+    const centerX = largest.x + largest.width / 2;
+    const centerY = largest.y + largest.height / 2;
+    const preferredCol = Math.round((centerX - effWidthCm / 2) / GRID_CELL_CM);
+    const preferredRow = Math.round((centerY - effDepthCm / 2) / GRID_CELL_CM);
+
+    return findNearestValidTilePlacement({
+      item: {
+        id: 'draft-catalog-item',
+        width: quantizedW,
+        depth: quantizedD,
+        rotation: 0,
+        nonBlocking,
+      },
+      preferredCol,
+      preferredRow,
+      boundary: activeVariant.boundary,
+      otherItems: activeVariant.items,
+      openings: activeVariant.openings,
+    });
   };
 
   const handleAddPreset = (preset: CatalogPreset) => {
-    const pos = computeCenterPlacement(preset.defaultWidth, preset.defaultDepth);
+    const quantizedW = quantizeSizeToGrid(preset.defaultWidth, 1, 80);
+    const quantizedD = quantizeSizeToGrid(preset.defaultDepth, 1, 80);
+    const placement = findCenterTilePlacement(
+      quantizedW,
+      quantizedD,
+      preset.nonBlocking,
+    );
+    if (!placement) {
+      showToast(tr.tileGrid.placeNoSpace, 'error');
+      return;
+    }
+
     const created = createPlacedItemFromPreset(preset, {
       id: '',
-      x: pos.x,
-      y: pos.y,
+      x: placement.x,
+      y: placement.y,
       locale,
     });
     const { id: _unusedId, ...payload } = created;
     void _unusedId;
 
-    const newId = addItem(payload);
+    const newId = addItem({
+      ...payload,
+      width: quantizedW,
+      depth: quantizedD,
+    });
     selectItem(newId);
     onAfterAdd?.();
   };
@@ -393,35 +406,41 @@ export function CatalogDrawerContent({
     e.preventDefault();
     if (!pendingFile || isUploading) return;
 
+    const width = clampCustomDim(
+      parseSafeCustomCm(modelWidthInput, project.unit),
+      75,
+    );
+    const depth = clampCustomDim(
+      parseSafeCustomCm(modelDepthInput, project.unit),
+      75,
+    );
+    const height = clampCustomHeight(
+      parseSafeCustomCm(modelHeightInput, project.unit),
+      90,
+    );
+
+    const placement = findCenterTilePlacement(width, depth);
+    if (!placement) {
+      showToast(tr.tileGrid.placeNoSpace, 'error');
+      return;
+    }
+
     setIsUploading(true);
     setUploadError(null);
 
     try {
       const { meta } = await saveCustomModelFile(pendingFile);
-      const width = clampCustomDim(
-        parseSafeCustomCm(modelWidthInput, project.unit),
-        80,
-      );
-      const depth = clampCustomDim(
-        parseSafeCustomCm(modelDepthInput, project.unit),
-        80,
-      );
-      const height = clampCustomHeight(
-        parseSafeCustomCm(modelHeightInput, project.unit),
-        90,
-      );
       const label =
         modelName.trim() ||
         stripModelExtension(meta.name) ||
         tr.catalog.defaultCustomLabel;
 
-      const pos = computeCenterPlacement(width, depth);
       const newId = addItem({
         presetId: 'custom',
         category: 'custom',
         label,
-        x: pos.x,
-        y: pos.y,
+        x: placement.x,
+        y: placement.y,
         width,
         depth,
         height,
@@ -434,6 +453,9 @@ export function CatalogDrawerContent({
       selectItem(newId);
       setPendingFile(null);
       setModelName('');
+      setModelWidthInput(String(cmToDisplayValue(width, project.unit)));
+      setModelDepthInput(String(cmToDisplayValue(depth, project.unit)));
+      setModelHeightInput(String(cmToDisplayValue(height, project.unit)));
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
@@ -450,25 +472,30 @@ export function CatalogDrawerContent({
   const handlePlaceStoredModel = (meta: CustomModelMeta) => {
     const width = clampCustomDim(
       parseSafeCustomCm(modelWidthInput, project.unit),
-      80,
+      75,
     );
     const depth = clampCustomDim(
       parseSafeCustomCm(modelDepthInput, project.unit),
-      80,
+      75,
     );
     const height = clampCustomHeight(
       parseSafeCustomCm(modelHeightInput, project.unit),
       90,
     );
-    const pos = computeCenterPlacement(width, depth);
+    const placement = findCenterTilePlacement(width, depth);
+    if (!placement) {
+      showToast(tr.tileGrid.placeNoSpace, 'error');
+      return;
+    }
+
     const label = stripModelExtension(meta.name) || tr.catalog.defaultCustomLabel;
 
     const newId = addItem({
       presetId: 'custom',
       category: 'custom',
       label,
-      x: pos.x,
-      y: pos.y,
+      x: placement.x,
+      y: placement.y,
       width,
       depth,
       height,
@@ -505,13 +532,18 @@ export function CatalogDrawerContent({
     );
     const label = customName.trim() || tr.catalog.defaultCustomLabel;
 
-    const pos = computeCenterPlacement(width, depth);
+    const placement = findCenterTilePlacement(width, depth);
+    if (!placement) {
+      showToast(tr.tileGrid.placeNoSpace, 'error');
+      return;
+    }
+
     const newId = addItem({
       presetId: 'custom',
       category: 'custom',
       label,
-      x: pos.x,
-      y: pos.y,
+      x: placement.x,
+      y: placement.y,
       width,
       depth,
       height,
@@ -527,6 +559,35 @@ export function CatalogDrawerContent({
     showToast(tr.toasts.itemAdded, 'success');
     onAfterAdd?.();
   };
+
+  const snapTileDimInput = (
+    raw: string,
+    fallback: number,
+    setter: React.Dispatch<React.SetStateAction<string>>,
+  ) => {
+    const quantized = clampCustomDim(
+      parseSafeCustomCm(raw, project.unit),
+      fallback,
+    );
+    setter(String(cmToDisplayValue(quantized, project.unit)));
+  };
+
+  const previewModelWidthCm = clampCustomDim(
+    parseSafeCustomCm(modelWidthInput, project.unit),
+    75,
+  );
+  const previewModelDepthCm = clampCustomDim(
+    parseSafeCustomCm(modelDepthInput, project.unit),
+    75,
+  );
+  const previewCustomWidthCm = clampCustomDim(
+    parseSafeCustomCm(customWidthInput, project.unit),
+    100,
+  );
+  const previewCustomDepthCm = clampCustomDim(
+    parseSafeCustomCm(customDepthInput, project.unit),
+    50,
+  );
 
   const unitSuffix =
     project.unit === 'metric' ? tr.topBar.unitMetric : tr.topBar.unitImperial;
@@ -660,7 +721,15 @@ export function CatalogDrawerContent({
                                   {preset.name[locale]}
                                 </span>
                               </span>
-                              <span className="flex items-center gap-1.5 pl-5 text-[0.8125rem] leading-tight text-muted">
+                              <span className="flex flex-wrap items-center gap-1.5 pl-5 text-[0.8125rem] leading-tight text-muted">
+                                <span className="font-mono font-medium tabular-nums text-accent">
+                                  {formatTileDimensions(
+                                    preset.defaultWidth,
+                                    preset.defaultDepth,
+                                    locale,
+                                  )}
+                                </span>
+                                <span aria-hidden="true">·</span>
                                 <span className="font-mono tabular-nums">
                                   {formatDimensions(
                                     preset.defaultWidth,
@@ -938,10 +1007,16 @@ export function CatalogDrawerContent({
                       </label>
                       <input
                         id="glb-model-width"
-                        type="text"
+                        type={project.unit === 'metric' ? 'number' : 'text'}
                         inputMode="decimal"
+                        step={project.unit === 'metric' ? GRID_CELL_CM : undefined}
+                        min={project.unit === 'metric' ? MIN_CUSTOM_DIM_CM : undefined}
+                        max={project.unit === 'metric' ? MAX_CUSTOM_DIM_CM : undefined}
                         value={modelWidthInput}
                         onChange={(e) => setModelWidthInput(e.target.value)}
+                        onBlur={() =>
+                          snapTileDimInput(modelWidthInput, 75, setModelWidthInput)
+                        }
                         className="h-9 w-full rounded-[var(--radius-control)] border border-border-subtle bg-surface px-2 font-mono text-[0.8125rem] tabular-nums text-ink transition-[background-color,border-color] ui-ease focus:border-border-strong focus:bg-panel"
                       />
                     </div>
@@ -954,10 +1029,16 @@ export function CatalogDrawerContent({
                       </label>
                       <input
                         id="glb-model-depth"
-                        type="text"
+                        type={project.unit === 'metric' ? 'number' : 'text'}
                         inputMode="decimal"
+                        step={project.unit === 'metric' ? GRID_CELL_CM : undefined}
+                        min={project.unit === 'metric' ? MIN_CUSTOM_DIM_CM : undefined}
+                        max={project.unit === 'metric' ? MAX_CUSTOM_DIM_CM : undefined}
                         value={modelDepthInput}
                         onChange={(e) => setModelDepthInput(e.target.value)}
+                        onBlur={() =>
+                          snapTileDimInput(modelDepthInput, 75, setModelDepthInput)
+                        }
                         className="h-9 w-full rounded-[var(--radius-control)] border border-border-subtle bg-surface px-2 font-mono text-[0.8125rem] tabular-nums text-ink transition-[background-color,border-color] ui-ease focus:border-border-strong focus:bg-panel"
                       />
                     </div>
@@ -978,6 +1059,23 @@ export function CatalogDrawerContent({
                       />
                     </div>
                   </div>
+
+                  <p className="flex items-center justify-between text-[0.8125rem] text-muted">
+                    <span>{tr.tileGrid.footprintLabel}</span>
+                    <span className="font-mono font-medium tabular-nums text-ink">
+                      {formatTileDimensions(
+                        previewModelWidthCm,
+                        previewModelDepthCm,
+                        locale,
+                      )}{' '}
+                      ·{' '}
+                      {formatDimensions(
+                        previewModelWidthCm,
+                        previewModelDepthCm,
+                        project.unit,
+                      )}
+                    </span>
+                  </p>
 
                   <button
                     type="submit"
@@ -1116,10 +1214,16 @@ export function CatalogDrawerContent({
                         </label>
                         <input
                           id="custom-item-width"
-                          type="text"
+                          type={project.unit === 'metric' ? 'number' : 'text'}
                           inputMode="decimal"
+                          step={project.unit === 'metric' ? GRID_CELL_CM : undefined}
+                          min={project.unit === 'metric' ? MIN_CUSTOM_DIM_CM : undefined}
+                          max={project.unit === 'metric' ? MAX_CUSTOM_DIM_CM : undefined}
                           value={customWidthInput}
                           onChange={(e) => setCustomWidthInput(e.target.value)}
+                          onBlur={() =>
+                            snapTileDimInput(customWidthInput, 100, setCustomWidthInput)
+                          }
                           className="h-9 w-full rounded-[var(--radius-control)] border border-border-subtle bg-surface px-2 font-mono text-[0.8125rem] tabular-nums text-ink transition-[background-color,border-color] ui-ease focus:border-border-strong focus:bg-panel"
                         />
                       </div>
@@ -1132,10 +1236,16 @@ export function CatalogDrawerContent({
                         </label>
                         <input
                           id="custom-item-depth"
-                          type="text"
+                          type={project.unit === 'metric' ? 'number' : 'text'}
                           inputMode="decimal"
+                          step={project.unit === 'metric' ? GRID_CELL_CM : undefined}
+                          min={project.unit === 'metric' ? MIN_CUSTOM_DIM_CM : undefined}
+                          max={project.unit === 'metric' ? MAX_CUSTOM_DIM_CM : undefined}
                           value={customDepthInput}
                           onChange={(e) => setCustomDepthInput(e.target.value)}
+                          onBlur={() =>
+                            snapTileDimInput(customDepthInput, 50, setCustomDepthInput)
+                          }
                           className="h-9 w-full rounded-[var(--radius-control)] border border-border-subtle bg-surface px-2 font-mono text-[0.8125rem] tabular-nums text-ink transition-[background-color,border-color] ui-ease focus:border-border-strong focus:bg-panel"
                         />
                       </div>
@@ -1156,6 +1266,23 @@ export function CatalogDrawerContent({
                         />
                       </div>
                     </div>
+
+                    <p className="flex items-center justify-between text-[0.8125rem] text-muted">
+                      <span>{tr.tileGrid.footprintLabel}</span>
+                      <span className="font-mono font-medium tabular-nums text-ink">
+                        {formatTileDimensions(
+                          previewCustomWidthCm,
+                          previewCustomDepthCm,
+                          locale,
+                        )}{' '}
+                        ·{' '}
+                        {formatDimensions(
+                          previewCustomWidthCm,
+                          previewCustomDepthCm,
+                          project.unit,
+                        )}
+                      </span>
+                    </p>
 
                     <div>
                       <span className="mb-1.5 block text-[0.8125rem] font-medium text-muted">

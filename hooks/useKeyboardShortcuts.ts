@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import { GRID_CELL_CM } from '@/lib/geometry';
 import { getTranslations } from '@/lib/i18n';
 import { getActiveVariant, useLayoutStore } from '@/store/useLayoutStore';
 import { useUiStore } from '@/store/useUiStore';
@@ -24,7 +25,7 @@ function isEditableElement(target: EventTarget | null): boolean {
  * - R: Rotate selected item +90 deg
  * - Delete / Backspace: Remove selected item or wall opening
  * - Ctrl/Cmd+D: Duplicate selected item
- * - Arrow keys: Nudge selected item by 1 cm (10 cm with Shift)
+ * - Arrow keys: Nudge selected item by 25 cm / 1 tile (50 cm / 2 tiles with Shift)
  * - 1 / 2 / 3: Switch camera preset (diorama / eye-level / top-down)
  * - 0: Reset 3D camera view
  * - Q / E: Orbit 3D camera -90 / +90 deg
@@ -90,13 +91,13 @@ export function useKeyboardShortcuts(): void {
       if (ctrlOrMeta && !e.shiftKey && !e.altKey && keyLower === 'd') {
         if (!ui.selectedItemId) return;
         e.preventDefault();
+        const tr = getTranslations(ui.locale);
         const newId = layout.duplicateItem(ui.selectedItemId);
         if (newId) {
           ui.selectItem(newId);
-          ui.showToast(
-            getTranslations(ui.locale).toasts.itemDuplicated,
-            'info',
-          );
+          ui.showToast(tr.toasts.itemDuplicated, 'info');
+        } else {
+          ui.showToast(tr.tileGrid.placeNoSpace, 'error');
         }
         return;
       }
@@ -149,7 +150,10 @@ export function useKeyboardShortcuts(): void {
         );
         if (!target || target.locked) return;
         e.preventDefault();
-        layout.rotateItem(target.id, 90);
+        const ok = layout.rotateItem(target.id, 90);
+        if (!ok) {
+          ui.showToast(getTranslations(ui.locale).tileGrid.rotateBlocked, 'error');
+        }
         return;
       }
 
@@ -173,7 +177,7 @@ export function useKeyboardShortcuts(): void {
         return;
       }
 
-      // Arrow keys: Nudge selected item by 1 cm (10 cm with Shift)
+      // Arrow keys: Nudge selected item by 25 cm / 1 tile (50 cm / 2 tiles with Shift)
       if (
         e.key === 'ArrowUp' ||
         e.key === 'ArrowDown' ||
@@ -188,7 +192,7 @@ export function useKeyboardShortcuts(): void {
         if (!target || target.locked) return;
 
         e.preventDefault();
-        const step = e.shiftKey ? 10 : 1;
+        const step = e.shiftKey ? GRID_CELL_CM * 2 : GRID_CELL_CM;
         const dx =
           e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
         const dy =

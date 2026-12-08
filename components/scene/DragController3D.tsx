@@ -5,20 +5,24 @@ import * as THREE from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
 import {
   clampOpeningOffset,
-  computeSnappedPosition,
+  evaluateTilePlacement,
   getWallSegments,
+  GRID_CELL_CM,
   type SnapGuideLine,
+  type TileFootprint,
+  type TilePlacementEvaluation,
+  type WallSegment,
 } from '@/lib/geometry';
 import type {
   BoundaryShape,
   PlacedItem,
   WallOpening,
   WallSide,
-  WorkspaceMode,
 } from '@/lib/geometry/types';
+import { getTranslations } from '@/lib/i18n';
 import { useLayoutStore } from '@/store/useLayoutStore';
 import { useUiStore } from '@/store/useUiStore';
-import { createRoomCoordSystem } from './AnimeRoomShell';
+import { createRoomCoordSystem, type TileDragPreview } from './AnimeRoomShell';
 
 const FLOOR_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
@@ -33,12 +37,66 @@ export function intersectFloorPlane(
   return ray.intersectPlane(FLOOR_PLANE, target);
 }
 
+function buildWallFlushGuides(
+  footprint: TileFootprint,
+  wallSegments: WallSegment[]
+): SnapGuideLine[] {
+  const minX = footprint.col * GRID_CELL_CM;
+  const maxX = (footprint.col + footprint.cols) * GRID_CELL_CM;
+  const minY = footprint.row * GRID_CELL_CM;
+  const maxY = (footprint.row + footprint.rows) * GRID_CELL_CM;
+  const eps = 0.01;
+  const guides: SnapGuideLine[] = [];
+
+  for (const seg of wallSegments) {
+    if (seg.orientation === 'vertical') {
+      const wallX = seg.start.x;
+      const segMinY = Math.min(seg.start.y, seg.end.y);
+      const segMaxY = Math.max(seg.start.y, seg.end.y);
+      const overlapMin = Math.max(minY, segMinY);
+      const overlapMax = Math.min(maxY, segMaxY);
+      if (overlapMax <= overlapMin + eps) continue;
+
+      if (Math.abs(minX - wallX) <= eps || Math.abs(maxX - wallX) <= eps) {
+        guides.push({
+          orientation: 'vertical',
+          pos: wallX,
+          from: segMinY,
+          to: segMaxY,
+          kind: 'wall',
+        });
+      }
+    } else {
+      const wallY = seg.start.y;
+      const segMinX = Math.min(seg.start.x, seg.end.x);
+      const segMaxX = Math.max(seg.start.x, seg.end.x);
+      const overlapMin = Math.max(minX, segMinX);
+      const overlapMax = Math.min(maxX, segMaxX);
+      if (overlapMax <= overlapMin + eps) continue;
+
+      if (Math.abs(minY - wallY) <= eps || Math.abs(maxY - wallY) <= eps) {
+        guides.push({
+          orientation: 'horizontal',
+          pos: wallY,
+          from: segMinX,
+          to: segMaxX,
+          kind: 'wall',
+        });
+      }
+    }
+  }
+
+  return guides;
+}
+
 export type ActiveDrag3D =
   | {
       kind: 'item';
       itemId: string;
-      offsetXCm: number;
-      offsetYCm: number;
+      originFootprint: TileFootprint;
+      initialEvaluation: TilePlacementEvaluation;
+      offsetMinXCm: number;
+      offsetMinYCm: number;
     }
   | {
       kind: 'opening';
@@ -51,9 +109,9 @@ export interface DragController3DProps {
   boundary: BoundaryShape;
   items: PlacedItem[];
   openings: WallOpening[];
-  mode: WorkspaceMode;
   activeDrag: ActiveDrag3D | null;
   onUpdateSnapGuides: (guides: SnapGuideLine[]) => void;
+  onUpdateTilePreview: (preview: TileDragPreview | null) => void;
   onEndDrag: () => void;
 }
 
@@ -61,17 +119,32 @@ export function DragController3D({
   boundary,
   items,
   openings,
-  mode,
   activeDrag,
   onUpdateSnapGuides,
+  onUpdateTilePreview,
   onEndDrag,
 }: DragController3DProps) {
   const coord = useMemo(() => createRoomCoordSystem(boundary), [boundary]);
   const wallSegments = useMemo(() => getWallSegments(boundary), [boundary]);
   const finishedRef = useRef(false);
+  const latestEvaluationRef = useRef<TilePlacementEvaluation | null>(null);
+  const lastTileCoordRef = useRef<{ col: number; row: number } | null>(null);
+  const hasMovedTileRef = useRef(false);
 
   useEffect(() => {
     finishedRef.current = false;
+    if (activeDrag?.kind === 'item') {
+      latestEvaluationRef.current = activeDrag.initialEvaluation;
+      lastTileCoordRef.current = {
+        col: activeDrag.originFootprint.col,
+        row: activeDrag.originFootprint.row,
+      };
+      hasMovedTileRef.current = false;
+    } else {
+      latestEvaluationRef.current = null;
+      lastTileCoordRef.current = null;
+      hasMovedTileRef.current = false;
+    }
   }, [activeDrag]);
 
   const finishDrag = useCallback(
@@ -80,17 +153,39 @@ export function DragController3D({
       finishedRef.current = true;
 
       const layout = useLayoutStore.getState();
+      const ui = useUiStore.getState();
+
       if (cancel) {
         layout.cancelInteraction();
+      } else if (activeDrag?.kind === 'item') {
+        const latestEval = latestEvaluationRef.current ?? activeDrag.initialEvaluation;
+        if (latestEval && !latestEval.valid) {
+          layout.cancelInteraction();
+          if (hasMovedTileRef.current) {
+            const tr = getTranslations(ui.locale);
+            const blockedMessage = latestEval.blockedReasons.includes('door-blocked')
+              ? tr.tileGrid.dropBlockedDoor
+              : latestEval.blockedReasons.includes('out-of-bounds')
+                ? tr.tileGrid.dropBlockedOutOfBounds
+                : tr.tileGrid.dropBlockedOccupied;
+            ui.showToast(blockedMessage, 'error');
+          }
+        } else {
+          layout.commitInteraction();
+        }
       } else {
         layout.commitInteraction();
       }
 
+      latestEvaluationRef.current = null;
+      lastTileCoordRef.current = null;
+      hasMovedTileRef.current = false;
       onUpdateSnapGuides([]);
-      useUiStore.getState().setIsDragging3D(false);
+      onUpdateTilePreview(null);
+      ui.setIsDragging3D(false);
       onEndDrag();
     },
-    [onUpdateSnapGuides, onEndDrag]
+    [activeDrag, onUpdateSnapGuides, onUpdateTilePreview, onEndDrag]
   );
 
   // Ensure drag always finishes cleanly even if pointer releases outside the canvas
@@ -98,7 +193,7 @@ export function DragController3D({
     if (!activeDrag) return;
 
     const handleGlobalUp = () => finishDrag(false);
-    const handleGlobalCancel = () => finishDrag(false);
+    const handleGlobalCancel = () => finishDrag(true);
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -123,7 +218,7 @@ export function DragController3D({
   useEffect(() => {
     return () => {
       if (useUiStore.getState().isDragging3D) {
-        useLayoutStore.getState().commitInteraction();
+        useLayoutStore.getState().cancelInteraction();
         useUiStore.getState().setIsDragging3D(false);
       }
     };
@@ -141,23 +236,49 @@ export function DragController3D({
       const item = items.find((entry) => entry.id === activeDrag.itemId);
       if (!item) return;
 
-      const rawX = hitCm.x + activeDrag.offsetXCm;
-      const rawY = hitCm.y + activeDrag.offsetYCm;
-      const snapped = computeSnappedPosition({
+      const rawMinX = hitCm.x + activeDrag.offsetMinXCm;
+      const rawMinY = hitCm.y + activeDrag.offsetMinYCm;
+      const col = Math.round(rawMinX / GRID_CELL_CM);
+      const row = Math.round(rawMinY / GRID_CELL_CM);
+
+      if (
+        lastTileCoordRef.current &&
+        lastTileCoordRef.current.col === col &&
+        lastTileCoordRef.current.row === row
+      ) {
+        return;
+      }
+
+      lastTileCoordRef.current = { col, row };
+      if (
+        col !== activeDrag.originFootprint.col ||
+        row !== activeDrag.originFootprint.row
+      ) {
+        hasMovedTileRef.current = true;
+      }
+
+      const evaluation = evaluateTilePlacement({
         item,
-        rawX,
-        rawY,
+        col,
+        row,
         boundary,
         otherItems: items,
-        mode,
-        disableSnap: e.altKey,
+        openings,
       });
+      latestEvaluationRef.current = evaluation;
 
       useLayoutStore.getState().previewUpdateItem(item.id, {
-        x: snapped.x,
-        y: snapped.y,
+        x: evaluation.itemX,
+        y: evaluation.itemY,
       });
-      onUpdateSnapGuides(snapped.guides);
+      onUpdateTilePreview({
+        itemId: item.id,
+        originFootprint: activeDrag.originFootprint,
+        evaluation,
+      });
+      onUpdateSnapGuides(
+        evaluation.valid ? buildWallFlushGuides(evaluation.footprint, wallSegments) : []
+      );
       return;
     }
 
