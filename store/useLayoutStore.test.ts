@@ -1,7 +1,8 @@
 import { beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { CatalogPreset, PlacedItem } from '../lib/geometry/types';
-import { getItemCenter } from '../lib/geometry/bounds';
+import { getItemAabb, getItemCenter } from '../lib/geometry/bounds';
+import { getItemFootprint, tileKey } from '../lib/geometry/tileGrid';
 import {
   DEFAULT_ROOM_STYLE,
   MAX_HISTORY,
@@ -187,7 +188,7 @@ describe('useLayoutStore', () => {
     assert.equal(original.items[0]?.x, 50);
     assert.equal(original.items[0]?.clearance?.front, 75);
     assert.equal(original.openings[0]?.width, 120);
-    assert.deepEqual(original.boundary, { type: 'rect', width: 350, height: 420 });
+    assert.deepEqual(original.boundary, { type: 'rect', width: 350, height: 425 });
   });
 
   it('enforces max 5 variants cap and refuses to delete the last variant', () => {
@@ -221,45 +222,48 @@ describe('useLayoutStore', () => {
   it('protects locked items from nudgeItem and supports duplicateItem, rotateItem, and link sanitization', () => {
     const itemId = useLayoutStore.getState().addItem(
       createBaseItem({
-        x: 40,
+        x: 50,
         y: 50,
-        rotation: 270,
+        width: 100,
+        depth: 50,
+        rotation: 0,
         link: 'https://example.com/desk',
       }),
     );
 
-    // Unlocked nudge works
-    useLayoutStore.getState().nudgeItem(itemId, 10, -5);
-    assert.equal(getActiveVariant(useLayoutStore.getState()).items[0]?.x, 50);
-    assert.equal(getActiveVariant(useLayoutStore.getState()).items[0]?.y, 45);
+    // Unlocked nudge steps in 25 cm tiles
+    const nudged = useLayoutStore.getState().nudgeItem(itemId, 25, -25);
+    assert.equal(nudged, true);
+    assert.equal(getActiveVariant(useLayoutStore.getState()).items[0]?.x, 75);
+    assert.equal(getActiveVariant(useLayoutStore.getState()).items[0]?.y, 25);
 
-    // Rotation normalizes into 0..359
-    useLayoutStore.getState().rotateItem(itemId, 90);
-    assert.equal(getActiveVariant(useLayoutStore.getState()).items[0]?.rotation, 0);
-    useLayoutStore.getState().rotateItem(itemId, -45);
-    assert.equal(getActiveVariant(useLayoutStore.getState()).items[0]?.rotation, 315);
+    // Rotation locks strictly to quarter turns (0 | 90 | 180 | 270)
+    assert.equal(useLayoutStore.getState().rotateItem(itemId, 90), true);
+    assert.equal(getActiveVariant(useLayoutStore.getState()).items[0]?.rotation, 90);
+    assert.equal(useLayoutStore.getState().rotateItem(itemId, 90), true);
+    assert.equal(getActiveVariant(useLayoutStore.getState()).items[0]?.rotation, 180);
 
-    // Lock item -> nudgeItem and rotateItem become no-ops
+    // Lock item -> nudgeItem and rotateItem become no-ops returning false
     useLayoutStore.getState().toggleLockItem(itemId);
-    assert.equal(getActiveVariant(useLayoutStore.getState()).items[0]?.locked, true);
+    const lockedItem = getActiveVariant(useLayoutStore.getState()).items[0]!;
+    assert.equal(lockedItem.locked, true);
 
     const pastBeforeLockedNudge = useLayoutStore.getState().past.length;
-    useLayoutStore.getState().nudgeItem(itemId, 25, 25);
-    useLayoutStore.getState().rotateItem(itemId, 90);
-    assert.equal(getActiveVariant(useLayoutStore.getState()).items[0]?.x, 50);
-    assert.equal(getActiveVariant(useLayoutStore.getState()).items[0]?.y, 45);
-    assert.equal(getActiveVariant(useLayoutStore.getState()).items[0]?.rotation, 315);
+    assert.equal(useLayoutStore.getState().nudgeItem(itemId, 25, 25), false);
+    assert.equal(useLayoutStore.getState().rotateItem(itemId, 90), false);
+    assert.equal(getActiveVariant(useLayoutStore.getState()).items[0]?.x, lockedItem.x);
+    assert.equal(getActiveVariant(useLayoutStore.getState()).items[0]?.y, lockedItem.y);
+    assert.equal(getActiveVariant(useLayoutStore.getState()).items[0]?.rotation, 180);
     assert.equal(useLayoutStore.getState().past.length, pastBeforeLockedNudge);
 
-    // duplicateItem offsets by +20cm x/y with a new id
+    // duplicateItem places on nearest unoccupied tiles with a new id and unlocked state
     const dupId = useLayoutStore.getState().duplicateItem(itemId);
     assert.ok(dupId !== null && dupId !== itemId);
     const items = getActiveVariant(useLayoutStore.getState()).items;
     const dup = items.find((item) => item.id === dupId);
     assert.ok(dup);
-    assert.equal(dup.x, 70);
-    assert.equal(dup.y, 65);
     assert.equal(dup.locked, false);
+    assert.ok(dup.x % 25 === 0 && dup.y % 25 === 0);
 
     // updateItem strips unsafe links while keeping valid https links
     useLayoutStore.getState().updateItem(dupId, { link: 'javascript:alert(1)' });
@@ -331,7 +335,7 @@ describe('useLayoutStore', () => {
     assert.deepEqual(getActiveVariant(useLayoutStore.getState()).boundary, {
       type: 'rect',
       width: 350,
-      height: 420,
+      height: 425,
     });
 
     // Item creation & patch guard NaN, negative, and huge values safely
@@ -508,11 +512,11 @@ describe('useLayoutStore', () => {
       createBaseItem({
         presetId: 'desk-120',
         category: 'work',
-        label: 'Bàn làm việc 1m2',
-        x: 110,
-        y: 120,
-        width: 120,
-        depth: 60,
+        label: 'Bàn làm việc 1m25',
+        x: 100,
+        y: 125,
+        width: 125,
+        depth: 75,
         height: 75,
         rotation: 90,
         styleVariant: 'wood-study',
@@ -526,16 +530,16 @@ describe('useLayoutStore', () => {
     const centerBefore = getItemCenter(beforeItem);
 
     const nextPreset: CatalogPreset = {
-      id: 'desk-160',
+      id: 'desk-150',
       mode: 'room',
       category: 'work',
-      name: { vi: 'Bàn làm việc 1m6', en: '160cm Study Desk' },
-      defaultWidth: 160,
-      defaultDepth: 80,
+      name: { vi: 'Bàn làm việc 1m5', en: '150cm Study Desk' },
+      defaultWidth: 150,
+      defaultDepth: 75,
       defaultHeight: 76,
       minWidth: 100,
-      minDepth: 55,
-      clearance: { front: 80 },
+      minDepth: 50,
+      clearance: { front: 75 },
       defaultColor: '#8B7355',
       svgKind: 'desk',
       styleVariants: [
@@ -545,53 +549,217 @@ describe('useLayoutStore', () => {
     };
 
     const pastBefore = useLayoutStore.getState().past.length;
-    useLayoutStore.getState().swapItemPreset(itemId, nextPreset, 'en');
+    const swapped = useLayoutStore.getState().swapItemPreset(itemId, nextPreset, 'en');
+    assert.equal(swapped, true);
 
     const afterItem = getActiveVariant(useLayoutStore.getState()).items[0]!;
     const centerAfter = getItemCenter(afterItem);
 
     assert.equal(useLayoutStore.getState().past.length, pastBefore + 1);
-    assert.equal(afterItem.presetId, 'desk-160');
+    assert.equal(afterItem.presetId, 'desk-150');
     assert.equal(afterItem.category, 'work');
-    assert.equal(afterItem.label, '160cm Study Desk');
-    assert.equal(afterItem.width, 160);
-    assert.equal(afterItem.depth, 80);
+    assert.equal(afterItem.label, '150cm Study Desk');
+    assert.equal(afterItem.width, 150);
+    assert.equal(afterItem.depth, 75);
     assert.equal(afterItem.height, 76);
     assert.equal(afterItem.rotation, 90);
-    assert.deepEqual(afterItem.clearance, { front: 80 });
+    assert.deepEqual(afterItem.clearance, { front: 75 });
     assert.equal(afterItem.nonBlocking, false);
     assert.equal(afterItem.styleVariant, 'lofi-gaming');
     assert.equal(afterItem.color, '#D4A373');
     assert.equal(afterItem.customModelId, undefined);
     assert.equal(afterItem.customModelName, undefined);
-    assert.deepEqual(centerAfter, centerBefore);
+    // Center stays within half a 25 cm tile when switching odd/even tile span
+    assert.ok(Math.abs(centerAfter.x - centerBefore.x) <= 12.5);
+    assert.ok(Math.abs(centerAfter.y - centerBefore.y) <= 12.5);
 
     // Undo restores the original preset, dimensions, and coordinates in 1 step
     useLayoutStore.getState().undo();
     const undoneItem = getActiveVariant(useLayoutStore.getState()).items[0]!;
     assert.equal(undoneItem.presetId, 'desk-120');
-    assert.equal(undoneItem.width, 120);
-    assert.equal(undoneItem.depth, 60);
-    assert.equal(undoneItem.x, 110);
-    assert.equal(undoneItem.y, 120);
+    assert.equal(undoneItem.width, 125);
+    assert.equal(undoneItem.depth, 75);
+    assert.equal(undoneItem.x, 100);
+    assert.equal(undoneItem.y, 125);
     assert.equal(undoneItem.customModelId, 'glb-custom');
 
-    // Swapping an item flush against the left wall clamps cleanly inside the boundary
+    // Swapping an item flush against the left wall slides cleanly inside the boundary
     const wallItemId = useLayoutStore.getState().addItem(
       createBaseItem({
         x: 0,
-        y: 100,
-        width: 80,
-        depth: 60,
+        y: 0,
+        width: 75,
+        depth: 50,
         rotation: 0,
       }),
     );
-    useLayoutStore.getState().swapItemPreset(wallItemId, nextPreset, 'vi');
+    const wallSwapped = useLayoutStore.getState().swapItemPreset(wallItemId, nextPreset, 'vi');
+    assert.equal(wallSwapped, true);
     const clampedItem = getActiveVariant(useLayoutStore.getState()).items.find(
       (i) => i.id === wallItemId,
     )!;
-    assert.equal(clampedItem.x, 0);
-    assert.equal(clampedItem.label, 'Bàn làm việc 1m6');
+    const clampedAabb = getItemAabb(clampedItem);
+    assert.ok(clampedAabb.minX >= 0 && clampedAabb.minX % 25 === 0);
+    assert.ok(clampedAabb.minY >= 0 && clampedAabb.minY % 25 === 0);
+    assert.equal(clampedItem.label, 'Bàn làm việc 1m5');
+  });
+
+  it('locks rotateItem to quarter turns and auto-slides away from a wall when rotated adjacent to boundary', () => {
+    // 150x200 bed placed flush against left & top walls at col=0, row=0
+    const bedId = useLayoutStore.getState().addItem(
+      createBaseItem({
+        presetId: 'bed-160',
+        category: 'sleep',
+        label: 'Giường đôi 1m5',
+        x: 0,
+        y: 0,
+        width: 150,
+        depth: 200,
+        rotation: 0,
+      }),
+    );
+
+    const rotated = useLayoutStore.getState().rotateItem(bedId, 90);
+    assert.equal(rotated, true);
+
+    const after = getActiveVariant(useLayoutStore.getState()).items[0]!;
+    assert.equal(after.rotation, 90);
+    const aabb = getItemAabb(after);
+    // Rotated footprint is 200x150, slid cleanly inside room on exact 25 cm tiles
+    assert.equal(aabb.minX, 0);
+    assert.equal(aabb.width, 200);
+    assert.equal(aabb.height, 150);
+    assert.ok(aabb.minY >= 0 && aabb.minY % 25 === 0);
+  });
+
+  it('returns false with zero history push when rotateItem is surrounded and blocked', () => {
+    // Tight 150x200 room (6x8 tiles): a 100x200 item fits vertically at 0 deg,
+    // but cannot fit horizontally (200 wide > 150 room width) at 90 deg.
+    useLayoutStore.getState().updateBoundary({ type: 'rect', width: 150, height: 200 });
+    const itemId = useLayoutStore.getState().addItem(
+      createBaseItem({
+        x: 25,
+        y: 0,
+        width: 100,
+        depth: 200,
+        rotation: 0,
+      }),
+    );
+
+    const pastBefore = useLayoutStore.getState().past.length;
+    const ok = useLayoutStore.getState().rotateItem(itemId, 90);
+    assert.equal(ok, false);
+    assert.equal(useLayoutStore.getState().past.length, pastBefore);
+
+    const unchanged = getActiveVariant(useLayoutStore.getState()).items[0]!;
+    assert.equal(unchanged.rotation, 0);
+    assert.equal(unchanged.x, 25);
+    assert.equal(unchanged.y, 0);
+  });
+
+  it('steps nudgeItem in 25 cm tile increments and refuses occupied or out-of-bounds tiles', () => {
+    const firstId = useLayoutStore.getState().addItem(
+      createBaseItem({ x: 50, y: 50, width: 50, depth: 50, rotation: 0 }),
+    );
+    // Blocker placed immediately to the right of first item at x=100, y=50
+    useLayoutStore.getState().addItem(
+      createBaseItem({ x: 100, y: 50, width: 50, depth: 50, rotation: 0 }),
+    );
+
+    // Stepping right onto occupied tile must fail with zero history push
+    const pastBeforeBlocked = useLayoutStore.getState().past.length;
+    assert.equal(useLayoutStore.getState().nudgeItem(firstId, 25, 0), false);
+    assert.equal(useLayoutStore.getState().past.length, pastBeforeBlocked);
+    assert.equal(getActiveVariant(useLayoutStore.getState()).items[0]?.x, 50);
+
+    // Stepping down 2 tiles (50 cm) onto free tiles succeeds
+    assert.equal(useLayoutStore.getState().nudgeItem(firstId, 0, 50), true);
+    assert.equal(getActiveVariant(useLayoutStore.getState()).items[0]?.x, 50);
+    assert.equal(getActiveVariant(useLayoutStore.getState()).items[0]?.y, 100);
+
+    // Stepping past left wall fails cleanly
+    assert.equal(useLayoutStore.getState().nudgeItem(firstId, -75, 0), false);
+    assert.equal(getActiveVariant(useLayoutStore.getState()).items[0]?.x, 50);
+  });
+
+  it('quantizes rect and l-shape boundaries to exact 25 cm multiples in updateBoundary', () => {
+    useLayoutStore.getState().updateBoundary({
+      type: 'rect',
+      width: 360,
+      height: 420,
+    });
+    assert.deepEqual(getActiveVariant(useLayoutStore.getState()).boundary, {
+      type: 'rect',
+      width: 350,
+      height: 425,
+    });
+
+    useLayoutStore.getState().updateBoundary({
+      type: 'l-shape',
+      width: 362,
+      height: 418,
+      cutWidth: 115,
+      cutHeight: 138,
+      cutCorner: 'tr',
+    });
+    assert.deepEqual(getActiveVariant(useLayoutStore.getState()).boundary, {
+      type: 'l-shape',
+      width: 350,
+      height: 425,
+      cutWidth: 125,
+      cutHeight: 150,
+      cutCorner: 'tr',
+    });
+  });
+
+  it('places duplicateItem on nearest free tiles without overlapping and returns null when room is full', () => {
+    // 100x100 room (4x4 tiles)
+    useLayoutStore.getState().updateBoundary({ type: 'rect', width: 100, height: 100 });
+    const firstId = useLayoutStore.getState().addItem(
+      createBaseItem({ x: 0, y: 0, width: 50, depth: 100, rotation: 0 }),
+    );
+
+    const dupId = useLayoutStore.getState().duplicateItem(firstId);
+    assert.ok(dupId !== null);
+
+    const items = getActiveVariant(useLayoutStore.getState()).items;
+    const orig = items.find((i) => i.id === firstId)!;
+    const dup = items.find((i) => i.id === dupId)!;
+    const origKeys = new Set(getItemFootprint(orig).cells.map((c) => tileKey(c.col, c.row)));
+    const dupCells = getItemFootprint(dup).cells;
+    for (const cell of dupCells) {
+      assert.equal(origKeys.has(tileKey(cell.col, cell.row)), false);
+    }
+    assert.equal(dup.x, 50);
+    assert.equal(dup.y, 0);
+
+    // Room is now 100% full -> next duplicate returns null with zero history push
+    const pastBeforeFull = useLayoutStore.getState().past.length;
+    assert.equal(useLayoutStore.getState().duplicateItem(firstId), null);
+    assert.equal(useLayoutStore.getState().past.length, pastBeforeFull);
+  });
+
+  it('quantizes updateItem width/depth to 25 cm tiles, auto-slides near walls, and keeps previewUpdateItem raw', () => {
+    useLayoutStore.getState().updateBoundary({ type: 'rect', width: 200, height: 200 });
+    // Place 75x50 item flush against the right wall (x=125..200)
+    const itemId = useLayoutStore.getState().addItem(
+      createBaseItem({ x: 125, y: 50, width: 75, depth: 50, rotation: 0 }),
+    );
+
+    // Resize width to 112 cm -> quantizes to 100 cm and auto-slides left to x=100
+    const ok = useLayoutStore.getState().updateItem(itemId, { width: 112 });
+    assert.equal(ok, true);
+    const resized = getActiveVariant(useLayoutStore.getState()).items[0]!;
+    assert.equal(resized.width, 100);
+    assert.equal(resized.x, 100);
+
+    // previewUpdateItem remains unquantized for live drag previews
+    useLayoutStore.getState().beginInteraction();
+    useLayoutStore.getState().previewUpdateItem(itemId, { x: 103.5, y: 57.2 });
+    const previewed = getActiveVariant(useLayoutStore.getState()).items[0]!;
+    assert.equal(previewed.x, 103.5);
+    assert.equal(previewed.y, 57.2);
+    useLayoutStore.getState().cancelInteraction();
   });
 });
 

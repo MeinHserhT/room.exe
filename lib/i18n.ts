@@ -368,6 +368,19 @@ export interface Translations {
     deleteVariant: string;
     replaceWithTemplate: string;
   };
+  tileGrid: {
+    tileUnit: string;
+    cellSizeLabel: string;
+    footprintLabel: string;
+    floorGridLabel: string;
+    dropBlockedOccupied: string;
+    dropBlockedOutOfBounds: string;
+    dropBlockedDoor: string;
+    rotateBlocked: string;
+    placeNoSpace: string;
+    dragTileHint: string;
+    roomGridSummary: (cols: number, rows: number) => string;
+  };
 }
 
 export const TRANSLATIONS: Record<Locale, Translations> = {
@@ -777,6 +790,19 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       deleteVariant: 'Xóa phương án này khỏi bản vẽ?',
       replaceWithTemplate: 'Thay bản vẽ hiện tại bằng mẫu này?',
     },
+    tileGrid: {
+      tileUnit: 'ô',
+      cellSizeLabel: 'Mỗi ô = 25 × 25 cm',
+      footprintLabel: 'Diện tích chiếm',
+      floorGridLabel: 'Lưới sàn',
+      dropBlockedOccupied: 'Vị trí ô đích bị trùng với đồ khác, đã trả về ô cũ',
+      dropBlockedOutOfBounds: 'Món đồ vượt ra ngoài ô sàn phòng, đã trả về ô cũ',
+      dropBlockedDoor: 'Vị trí ô đích chắn vòng cung mở cửa, đã trả về ô cũ',
+      rotateBlocked: 'Không đủ ô trống để xoay 90° tại vị trí này',
+      placeNoSpace: 'Không còn đủ ô trống trong phòng cho món đồ này',
+      dragTileHint: 'Kéo đồ để di chuyển giữa các ô vuông 25 cm · Ô xanh đặt được, ô đỏ bị chắn',
+      roomGridSummary: (cols: number, rows: number) => `${cols} × ${rows} ô`,
+    },
   },
 
   en: {
@@ -1184,6 +1210,19 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     confirmations: {
       deleteVariant: 'Remove this layout option from the project?',
       replaceWithTemplate: 'Replace the current floor plan with this template?',
+    },
+    tileGrid: {
+      tileUnit: 'tiles',
+      cellSizeLabel: '1 tile = 25 × 25 cm',
+      footprintLabel: 'Footprint',
+      floorGridLabel: 'Floor grid',
+      dropBlockedOccupied: 'Target tiles overlap another item, returned to previous tiles',
+      dropBlockedOutOfBounds: 'Item extends outside room tiles, returned to previous tiles',
+      dropBlockedDoor: 'Target tiles block a door swing, returned to previous tiles',
+      rotateBlocked: 'Not enough free tiles to rotate 90° here',
+      placeNoSpace: 'Not enough free tiles left in the room for this item',
+      dragTileHint: 'Drag items across 25 cm floor tiles · Green fits, red is blocked',
+      roomGridSummary: (cols: number, rows: number) => `${cols} × ${rows} tiles`,
     },
   },
 };

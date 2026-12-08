@@ -19,10 +19,15 @@ import {
   getPresetById,
 } from '@/lib/catalog';
 import {
-  computeSnappedPosition,
+  evaluateTilePlacement,
+  findNearestValidTilePlacement,
   getItemCenter,
+  getItemEffectiveTileSize,
+  getItemFootprint,
   getOpeningGeometry,
   getWallSegments,
+  GRID_CELL_CM,
+  itemToTileTopLeft,
   type SnapGuideLine,
 } from '@/lib/geometry';
 import type {
@@ -40,7 +45,11 @@ import {
 import { useUiStore, type SceneTool } from '@/store/useUiStore';
 import { AnimeFurnitureMesh } from './AnimeFurnitureMesh';
 import { AnimeLighting } from './AnimeLighting';
-import { AnimeRoomShell, createRoomCoordSystem } from './AnimeRoomShell';
+import {
+  AnimeRoomShell,
+  createRoomCoordSystem,
+  type TileDragPreview,
+} from './AnimeRoomShell';
 import { CameraRig, type CameraFocusTarget } from './CameraRig';
 import {
   type ActiveDrag3D,
@@ -61,6 +70,11 @@ export interface Room3DSceneProps {
 
 const PRESET_DRAG_MIME = 'application/x-room-preset';
 const DRAG_LIFT_METERS = 0.02;
+const HOP_SPRING_OMEGA = 34;
+const HOP_SPRING_STIFFNESS = HOP_SPRING_OMEGA * HOP_SPRING_OMEGA;
+const HOP_SPRING_DAMPING = 2 * HOP_SPRING_OMEGA;
+const HOP_IMPULSE_VELOCITY = 0.045 * Math.E * HOP_SPRING_OMEGA;
+const HOP_MAX_OFFSET_M = 0.06;
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -145,7 +159,7 @@ function detectWebGLSupport(): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// Individual Interactive 3D Furniture Item Wrapper (with tactile drag lift)
+// Individual Interactive 3D Furniture Item Wrapper (with tactile drag lift & snap-hop)
 // ---------------------------------------------------------------------------
 
 interface InteractiveFurnitureNodeProps {
@@ -154,6 +168,8 @@ interface InteractiveFurnitureNodeProps {
   worldX: number;
   worldZ: number;
   rotationY: number;
+  tileCol: number;
+  tileRow: number;
   lightingMood: LightingMood;
   sceneTool: SceneTool;
   spaceHeldRef: React.RefObject<boolean>;
@@ -171,6 +187,8 @@ function InteractiveFurnitureNode({
   worldX,
   worldZ,
   rotationY,
+  tileCol,
+  tileRow,
   lightingMood,
   sceneTool,
   spaceHeldRef,
@@ -183,23 +201,68 @@ function InteractiveFurnitureNode({
 }: InteractiveFurnitureNodeProps) {
   const liftGroupRef = useRef<THREE.Group | null>(null);
   const currentLiftRef = useRef(0);
+  const hopOffsetRef = useRef(0);
+  const hopVelocityRef = useRef(0);
+  const prevTileRef = useRef<{ col: number; row: number } | null>(null);
   const tapStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    if (!isDraggingThis) {
+      prevTileRef.current = null;
+      return;
+    }
+    const prev = prevTileRef.current;
+    if (prev && (prev.col !== tileCol || prev.row !== tileRow)) {
+      hopVelocityRef.current = HOP_IMPULSE_VELOCITY;
+    }
+    prevTileRef.current = { col: tileCol, row: tileRow };
+  }, [isDraggingThis, tileCol, tileRow]);
 
   useFrame((_, delta) => {
     const group = liftGroupRef.current;
     if (!group) return;
+
+    const dt = Math.min(delta, 0.05);
     const targetLift = isDraggingThis ? DRAG_LIFT_METERS : 0;
     const diff = targetLift - currentLiftRef.current;
-    if (Math.abs(diff) < 0.0004) {
-      if (currentLiftRef.current !== targetLift) {
-        currentLiftRef.current = targetLift;
-        group.position.y = targetLift;
-      }
-      return;
+    const liftMoving = Math.abs(diff) >= 0.0004;
+    if (liftMoving) {
+      const alpha = 1 - Math.exp(-dt * 16);
+      currentLiftRef.current += diff * alpha;
+    } else if (currentLiftRef.current !== targetLift) {
+      currentLiftRef.current = targetLift;
     }
-    const alpha = 1 - Math.exp(-Math.min(delta, 0.1) * 16);
-    currentLiftRef.current += diff * alpha;
-    group.position.y = currentLiftRef.current;
+
+    const hopActive =
+      Math.abs(hopOffsetRef.current) > 0.0002 || Math.abs(hopVelocityRef.current) > 0.002;
+    if (hopActive) {
+      const steps = Math.max(1, Math.ceil(dt / 0.005));
+      const subDt = dt / steps;
+      for (let i = 0; i < steps; i++) {
+        const accel =
+          -HOP_SPRING_STIFFNESS * hopOffsetRef.current -
+          HOP_SPRING_DAMPING * hopVelocityRef.current;
+        hopVelocityRef.current += accel * subDt;
+        hopOffsetRef.current += hopVelocityRef.current * subDt;
+        if (hopOffsetRef.current < 0) {
+          hopOffsetRef.current = 0;
+          hopVelocityRef.current = 0;
+          break;
+        }
+        if (hopOffsetRef.current > HOP_MAX_OFFSET_M) {
+          hopOffsetRef.current = HOP_MAX_OFFSET_M;
+          if (hopVelocityRef.current > 0) hopVelocityRef.current = 0;
+        }
+      }
+    } else if (hopOffsetRef.current !== 0 || hopVelocityRef.current !== 0) {
+      hopOffsetRef.current = 0;
+      hopVelocityRef.current = 0;
+    }
+
+    const nextY = currentLiftRef.current + hopOffsetRef.current;
+    if (group.position.y !== nextY) {
+      group.position.y = nextY;
+    }
   });
 
   return (
@@ -361,9 +424,10 @@ export function Room3DScene({
     };
   }, [sceneHandleRef]);
 
-  // Direct 3D drag state & live snap guide lines
+  // Direct 3D drag state, live snap guide lines & discrete tile drag preview
   const [activeDrag, setActiveDrag] = useState<ActiveDrag3D | null>(null);
   const [snapGuides, setSnapGuides] = useState<SnapGuideLine[]>([]);
+  const [tileDragPreview, setTileDragPreview] = useState<TileDragPreview | null>(null);
   const [hoverDraggable, setHoverDraggable] = useState(false);
   const [isCatalogDragOver, setIsCatalogDragOver] = useState(false);
   const [focusTarget, setFocusTarget] = useState<CameraFocusTarget | null>(null);
@@ -403,13 +467,35 @@ export function Room3DScene({
       if (!hit) return;
 
       const hitCm = coord.worldToCm(hit.x, hit.z);
-      useLayoutStore.getState().beginInteraction();
+      const latestLayout = useLayoutStore.getState();
+      const latestVariant = getActiveVariant(latestLayout);
+      const originFootprint = getItemFootprint(item);
+      const initialEvaluation = evaluateTilePlacement({
+        item,
+        col: originFootprint.col,
+        row: originFootprint.row,
+        boundary: latestVariant.boundary,
+        otherItems: latestVariant.items,
+        openings: latestVariant.openings,
+      });
+
+      const originMinXCm = originFootprint.col * GRID_CELL_CM;
+      const originMinYCm = originFootprint.row * GRID_CELL_CM;
+
+      latestLayout.beginInteraction();
       ui.setIsDragging3D(true);
+      setTileDragPreview({
+        itemId: item.id,
+        originFootprint,
+        evaluation: initialEvaluation,
+      });
       setActiveDrag({
         kind: 'item',
         itemId: item.id,
-        offsetXCm: item.x - hitCm.x,
-        offsetYCm: item.y - hitCm.y,
+        originFootprint,
+        initialEvaluation,
+        offsetMinXCm: originMinXCm - hitCm.x,
+        offsetMinYCm: originMinYCm - hitCm.y,
       });
     },
     [coord]
@@ -460,6 +546,7 @@ export function Room3DScene({
 
   const handleEndDrag = useCallback(() => {
     setActiveDrag(null);
+    setTileDragPreview(null);
     setHoverDraggable(false);
   }, []);
 
@@ -558,39 +645,46 @@ export function Room3DScene({
         }
       }
 
-      const rawX = targetXCm - preset.defaultWidth / 2;
-      const rawY = targetYCm - preset.defaultDepth / 2;
-
       const latestState = useLayoutStore.getState();
       const latestVariant = getActiveVariant(latestState);
       const latestUi = useUiStore.getState();
+      const latestTr = getTranslations(latestUi.locale);
 
       const draft = createPlacedItemFromPreset(preset, {
         id: 'drop-draft',
-        x: rawX,
-        y: rawY,
+        x: 0,
+        y: 0,
         locale: latestUi.locale,
       });
 
-      const snapped = computeSnappedPosition({
+      const { cols, rows } = getItemEffectiveTileSize(draft);
+      const preferredCol = Math.round((targetXCm - (cols * GRID_CELL_CM) / 2) / GRID_CELL_CM);
+      const preferredRow = Math.round((targetYCm - (rows * GRID_CELL_CM) / 2) / GRID_CELL_CM);
+
+      const placement = findNearestValidTilePlacement({
         item: draft,
-        rawX,
-        rawY,
+        preferredCol,
+        preferredRow,
         boundary: latestVariant.boundary,
         otherItems: latestVariant.items,
-        mode: latestState.project.mode,
+        openings: latestVariant.openings,
       });
+
+      if (!placement) {
+        latestUi.showToast(latestTr.tileGrid.placeNoSpace, 'error');
+        return;
+      }
 
       const { id: _ignoredDraftId, ...newItemPayload } = draft;
       void _ignoredDraftId;
 
       const createdId = latestState.addItem({
         ...newItemPayload,
-        x: snapped.x,
-        y: snapped.y,
+        x: placement.x,
+        y: placement.y,
       });
       latestUi.selectItem(createdId);
-      latestUi.showToast(getTranslations(latestUi.locale).toasts.itemAdded, 'success');
+      latestUi.showToast(latestTr.toasts.itemAdded, 'success');
     },
     [coord]
   );
@@ -671,6 +765,7 @@ export function Room3DScene({
               selectedOpeningId={selectedOpeningId}
               issues={issues}
               snapGuides={snapGuides}
+              tileDragPreview={tileDragPreview}
               cameraPreset={cameraPreset}
               onFloorClick={handleFloorClick}
               onOpeningPointerDown={handleOpeningPointerDown}
@@ -682,6 +777,7 @@ export function Room3DScene({
                 const center = getItemCenter(item);
                 const [wx, wz] = coord.cmToWorld(center.x, center.y);
                 const rotY = coord.rotationDegToRad(item.rotation);
+                const { col: tileCol, row: tileRow } = itemToTileTopLeft(item);
                 const preset = getPresetById(item.presetId);
                 const svgKind = preset?.svgKind ?? 'custom';
                 const isDraggingThis =
@@ -695,6 +791,8 @@ export function Room3DScene({
                     worldX={wx}
                     worldZ={wz}
                     rotationY={rotY}
+                    tileCol={tileCol}
+                    tileRow={tileRow}
                     lightingMood={roomStyle.lightingMood}
                     sceneTool={sceneTool}
                     spaceHeldRef={spaceHeldRef}
@@ -713,9 +811,9 @@ export function Room3DScene({
               boundary={activeVariant.boundary}
               items={activeVariant.items}
               openings={activeVariant.openings}
-              mode={project.mode}
               activeDrag={activeDrag}
               onUpdateSnapGuides={setSnapGuides}
+              onUpdateTilePreview={setTileDragPreview}
               onEndDrag={handleEndDrag}
             />
 

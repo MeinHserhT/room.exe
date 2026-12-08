@@ -16,8 +16,18 @@ import type {
   WallOpening,
   WorkspaceMode,
 } from '../lib/geometry/types';
-import { getItemAabb, getItemCenter } from '../lib/geometry/bounds';
+import { getItemCenter } from '../lib/geometry/bounds';
 import { clampOpeningOffset, getWallSegments } from '../lib/geometry/polygon';
+import {
+  GRID_CELL_CM,
+  evaluateTilePlacement,
+  findNearestValidTilePlacement,
+  getItemEffectiveTileSize,
+  itemToTileTopLeft,
+  normalizeQuarterRotation,
+  quantizeBoundaryToGrid,
+  quantizeSizeToGrid,
+} from '../lib/geometry/tileGrid';
 import {
   MAX_BOUNDARY_CM,
   MAX_ITEM_DIM_CM,
@@ -37,7 +47,8 @@ export const DEFAULT_ROOM_STYLE: RoomStyle = {
 };
 
 const SAVE_DEBOUNCE_MS = 300;
-const DUPLICATE_OFFSET_CM = 20;
+const ROTATE_SLIDE_MAX_RADIUS = 4;
+const RESIZE_SLIDE_MAX_RADIUS = 4;
 const MAX_COORD_CM = 10_000;
 const MAX_CLEARANCE_CM = 500;
 const MAX_PRICE = 1_000_000_000_000;
@@ -95,13 +106,13 @@ export interface LayoutStoreActions {
   updateOpening: (id: string, patch: OpeningPatch) => void;
   removeOpening: (id: string) => void;
   addItem: (item: NewItemInput) => string;
-  updateItem: (id: string, patch: ItemPatch) => void;
+  updateItem: (id: string, patch: ItemPatch) => boolean;
   swapItemStyle: (id: string, styleVariant: string) => void;
-  swapItemPreset: (id: string, nextPreset: CatalogPreset, locale: Locale) => void;
+  swapItemPreset: (id: string, nextPreset: CatalogPreset, locale: Locale) => boolean;
   removeItem: (id: string) => void;
   duplicateItem: (id: string) => string | null;
-  rotateItem: (id: string, deltaDeg: number) => void;
-  nudgeItem: (id: string, dx: number, dy: number) => void;
+  rotateItem: (id: string, deltaDeg: number) => boolean;
+  nudgeItem: (id: string, dx: number, dy: number) => boolean;
   toggleLockItem: (id: string) => void;
   beginInteraction: () => void;
   previewUpdateItem: (id: string, patch: ItemPatch) => void;
@@ -322,7 +333,7 @@ export function createEmptyRoomProject(): LayoutProject {
       {
         id: 'variant-a',
         label: 'Phương án A',
-        boundary: { type: 'rect', width: 350, height: 420 },
+        boundary: { type: 'rect', width: 350, height: 425 },
         openings: [],
         items: [],
       },
@@ -689,7 +700,8 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
 
   updateBoundary: (boundary) => {
     if (!isValidBoundary(boundary)) return;
-    const nextBoundary = cloneBoundary(boundary);
+    const nextBoundary = quantizeBoundaryToGrid(boundary);
+    if (!isValidBoundary(nextBoundary)) return;
 
     set((state) => {
       const nextProject = updateActiveVariantInProject(
@@ -867,17 +879,102 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
   },
 
   updateItem: (id, patch) => {
+    let applied = false;
+
     set((state) => {
       const nextProject = updateActiveVariantInProject(
         state.project,
         (variant) => {
-          const exists = variant.items.some((item) => item.id === id);
-          if (!exists) return null;
+          const target = variant.items.find((item) => item.id === id);
+          if (!target) return null;
+
+          const next = applyItemPatch(target, patch);
+
+          const hasValidWidth =
+            patch.width !== undefined &&
+            Number.isFinite(patch.width) &&
+            patch.width > 0;
+          const hasValidDepth =
+            patch.depth !== undefined &&
+            Number.isFinite(patch.depth) &&
+            patch.depth > 0;
+          const hasValidRotation =
+            patch.rotation !== undefined && Number.isFinite(patch.rotation);
+
+          if (hasValidWidth) {
+            next.width = quantizeSizeToGrid(patch.width!, 1, 80);
+          }
+          if (hasValidDepth) {
+            next.depth = quantizeSizeToGrid(patch.depth!, 1, 80);
+          }
+          if (hasValidRotation) {
+            next.rotation = normalizeQuarterRotation(patch.rotation!);
+          }
+
+          const geometryChanged =
+            next.width !== target.width ||
+            next.depth !== target.depth ||
+            next.rotation !== target.rotation;
+
+          if (geometryChanged) {
+            const hasExplicitCoords =
+              (patch.x !== undefined && Number.isFinite(patch.x)) ||
+              (patch.y !== undefined && Number.isFinite(patch.y));
+
+            let preferredCol: number;
+            let preferredRow: number;
+
+            if (hasExplicitCoords) {
+              const tile = itemToTileTopLeft(next);
+              preferredCol = tile.col;
+              preferredRow = tile.row;
+            } else if (next.rotation !== target.rotation) {
+              const prevCenter = getItemCenter(target);
+              const { effWidthCm, effDepthCm } = getItemEffectiveTileSize(next);
+              preferredCol = Math.round(
+                (prevCenter.x - effWidthCm / 2) / GRID_CELL_CM,
+              );
+              preferredRow = Math.round(
+                (prevCenter.y - effDepthCm / 2) / GRID_CELL_CM,
+              );
+            } else {
+              const currentTile = itemToTileTopLeft(target);
+              preferredCol = currentTile.col;
+              preferredRow = currentTile.row;
+            }
+
+            const evaluation = evaluateTilePlacement({
+              item: next,
+              col: preferredCol,
+              row: preferredRow,
+              boundary: variant.boundary,
+              otherItems: variant.items,
+              openings: variant.openings,
+            });
+
+            if (evaluation.valid) {
+              next.x = evaluation.itemX;
+              next.y = evaluation.itemY;
+            } else {
+              const nearest = findNearestValidTilePlacement({
+                item: next,
+                preferredCol,
+                preferredRow,
+                boundary: variant.boundary,
+                otherItems: variant.items,
+                openings: variant.openings,
+                maxRadius: RESIZE_SLIDE_MAX_RADIUS,
+              });
+              if (!nearest) return null;
+              next.x = nearest.x;
+              next.y = nearest.y;
+            }
+          }
+
+          applied = true;
           return {
             ...variant,
-            items: variant.items.map((item) =>
-              item.id === id ? applyItemPatch(item, patch) : item,
-            ),
+            items: variant.items.map((item) => (item.id === id ? next : item)),
           };
         },
       );
@@ -889,6 +986,8 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
         pendingSnapshot: null,
       };
     });
+
+    return applied;
   },
 
   swapItemStyle: (id, styleVariant) => {
@@ -920,6 +1019,8 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
   },
 
   swapItemPreset: (id, nextPreset, locale) => {
+    let swappedOk = false;
+
     set((state) => {
       const nextProject = updateActiveVariantInProject(
         state.project,
@@ -928,62 +1029,48 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
           if (!target) return null;
 
           const prevCenter = getItemCenter(target);
-          const nextWidth = clampFinite(
-            nextPreset.defaultWidth,
+          const nextRotation = normalizeQuarterRotation(target.rotation);
+          const nextWidth = quantizeSizeToGrid(
+            Number.isFinite(nextPreset.defaultWidth)
+              ? nextPreset.defaultWidth
+              : target.width,
             1,
-            MAX_ITEM_DIM_CM,
-            target.width,
+            80,
           );
-          const nextDepth = clampFinite(
-            nextPreset.defaultDepth,
+          const nextDepth = quantizeSizeToGrid(
+            Number.isFinite(nextPreset.defaultDepth)
+              ? nextPreset.defaultDepth
+              : target.depth,
             1,
-            MAX_ITEM_DIM_CM,
-            target.depth,
+            80,
           );
-
-          const rawX = prevCenter.x - nextWidth / 2;
-          const rawY = prevCenter.y - nextDepth / 2;
-          const draftAabb = getItemAabb({
-            x: rawX,
-            y: rawY,
+          const { effWidthCm, effDepthCm } = getItemEffectiveTileSize({
             width: nextWidth,
             depth: nextDepth,
-            rotation: target.rotation,
+            rotation: nextRotation,
           });
-          const halfAabbW = draftAabb.width / 2;
-          const halfAabbH = draftAabb.height / 2;
-
-          const clampedCx =
-            draftAabb.width <= variant.boundary.width
-              ? clampFinite(
-                  prevCenter.x,
-                  halfAabbW,
-                  variant.boundary.width - halfAabbW,
-                  prevCenter.x,
-                )
-              : prevCenter.x;
-          const clampedCy =
-            draftAabb.height <= variant.boundary.height
-              ? clampFinite(
-                  prevCenter.y,
-                  halfAabbH,
-                  variant.boundary.height - halfAabbH,
-                  prevCenter.y,
-                )
-              : prevCenter.y;
-
-          const nextX = clampFinite(
-            clampedCx - nextWidth / 2,
-            -MAX_COORD_CM,
-            MAX_COORD_CM,
-            rawX,
+          const preferredCol = Math.round(
+            (prevCenter.x - effWidthCm / 2) / GRID_CELL_CM,
           );
-          const nextY = clampFinite(
-            clampedCy - nextDepth / 2,
-            -MAX_COORD_CM,
-            MAX_COORD_CM,
-            rawY,
+          const preferredRow = Math.round(
+            (prevCenter.y - effDepthCm / 2) / GRID_CELL_CM,
           );
+
+          const placement = findNearestValidTilePlacement({
+            item: {
+              id: target.id,
+              width: nextWidth,
+              depth: nextDepth,
+              rotation: nextRotation,
+              nonBlocking: nextPreset.nonBlocking,
+            },
+            preferredCol,
+            preferredRow,
+            boundary: variant.boundary,
+            otherItems: variant.items,
+            openings: variant.openings,
+          });
+          if (!placement) return null;
 
           const swapped: PlacedItem = {
             ...cloneItem(target),
@@ -994,11 +1081,11 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
               nextPreset.name.vi ||
               nextPreset.name.en ||
               target.label,
-            x: nextX,
-            y: nextY,
+            x: placement.x,
+            y: placement.y,
             width: nextWidth,
             depth: nextDepth,
-            rotation: target.rotation,
+            rotation: nextRotation,
           };
 
           if (
@@ -1041,6 +1128,7 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
           delete swapped.customModelId;
           delete swapped.customModelName;
 
+          swappedOk = true;
           return {
             ...variant,
             items: variant.items.map((item) => (item.id === id ? swapped : item)),
@@ -1055,6 +1143,8 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
         pendingSnapshot: null,
       };
     });
+
+    return swappedOk;
   },
 
   removeItem: (id) => {
@@ -1086,11 +1176,31 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
     if (!source) return null;
 
     const newId = createId('item');
+    const nextRotation = normalizeQuarterRotation(source.rotation);
+    const sourceTile = itemToTileTopLeft(source);
+
+    const placement = findNearestValidTilePlacement({
+      item: {
+        id: newId,
+        width: source.width,
+        depth: source.depth,
+        rotation: nextRotation,
+        nonBlocking: source.nonBlocking,
+      },
+      preferredCol: sourceTile.col + 1,
+      preferredRow: sourceTile.row + 1,
+      boundary: active.boundary,
+      otherItems: active.items,
+      openings: active.openings,
+    });
+    if (!placement) return null;
+
     const duplicated: PlacedItem = cloneItem({
       ...source,
       id: newId,
-      x: source.x + DUPLICATE_OFFSET_CM,
-      y: source.y + DUPLICATE_OFFSET_CM,
+      x: placement.x,
+      y: placement.y,
+      rotation: nextRotation,
       locked: false,
     });
 
@@ -1115,53 +1225,75 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
   },
 
   rotateItem: (id, deltaDeg) => {
-    if (!Number.isFinite(deltaDeg) || deltaDeg === 0) return;
+    if (!Number.isFinite(deltaDeg) || deltaDeg === 0) return false;
 
-    set((state) => {
-      const nextProject = updateActiveVariantInProject(
-        state.project,
-        (variant) => {
-          const target = variant.items.find((item) => item.id === id);
-          if (!target || target.locked) return null;
-          const nextRotation = normalizeRotation(target.rotation + deltaDeg);
-          return {
-            ...variant,
-            items: variant.items.map((item) =>
-              item.id === id ? { ...item, rotation: nextRotation } : item,
-            ),
-          };
-        },
-      );
-      if (!nextProject) return state;
-      return {
-        project: nextProject,
-        past: pushPast(state.past, state.project),
-        future: [],
-        pendingSnapshot: null,
-      };
+    const active = getActiveVariant(get());
+    const target = active.items.find((item) => item.id === id);
+    if (!target || target.locked) return false;
+
+    const nextRotation = normalizeQuarterRotation(target.rotation + deltaDeg);
+    const prevCenter = getItemCenter(target);
+    const { effWidthCm, effDepthCm } = getItemEffectiveTileSize({
+      width: target.width,
+      depth: target.depth,
+      rotation: nextRotation,
     });
-  },
+    const preferredCol = Math.round(
+      (prevCenter.x - effWidthCm / 2) / GRID_CELL_CM,
+    );
+    const preferredRow = Math.round(
+      (prevCenter.y - effDepthCm / 2) / GRID_CELL_CM,
+    );
 
-  nudgeItem: (id, dx, dy) => {
+    const evaluation = evaluateTilePlacement({
+      item: { ...target, rotation: nextRotation },
+      col: preferredCol,
+      row: preferredRow,
+      boundary: active.boundary,
+      otherItems: active.items,
+      openings: active.openings,
+    });
+
+    let nextX: number;
+    let nextY: number;
+
+    if (evaluation.valid) {
+      nextX = evaluation.itemX;
+      nextY = evaluation.itemY;
+    } else {
+      const nearest = findNearestValidTilePlacement({
+        item: { ...target, rotation: nextRotation },
+        preferredCol,
+        preferredRow,
+        boundary: active.boundary,
+        otherItems: active.items,
+        openings: active.openings,
+        maxRadius: ROTATE_SLIDE_MAX_RADIUS,
+      });
+      if (!nearest) return false;
+      nextX = nearest.x;
+      nextY = nearest.y;
+    }
+
     if (
-      !Number.isFinite(dx) ||
-      !Number.isFinite(dy) ||
-      (dx === 0 && dy === 0)
+      nextRotation === target.rotation &&
+      nextX === target.x &&
+      nextY === target.y
     ) {
-      return;
+      return true;
     }
 
     set((state) => {
       const nextProject = updateActiveVariantInProject(
         state.project,
         (variant) => {
-          const target = variant.items.find((item) => item.id === id);
-          if (!target || target.locked) return null;
+          const current = variant.items.find((item) => item.id === id);
+          if (!current || current.locked) return null;
           return {
             ...variant,
             items: variant.items.map((item) =>
               item.id === id
-                ? { ...item, x: item.x + dx, y: item.y + dy }
+                ? { ...item, rotation: nextRotation, x: nextX, y: nextY }
                 : item,
             ),
           };
@@ -1175,6 +1307,78 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
         pendingSnapshot: null,
       };
     });
+
+    return true;
+  },
+
+  nudgeItem: (id, dx, dy) => {
+    if (
+      !Number.isFinite(dx) ||
+      !Number.isFinite(dy) ||
+      (dx === 0 && dy === 0)
+    ) {
+      return false;
+    }
+
+    const active = getActiveVariant(get());
+    const target = active.items.find((item) => item.id === id);
+    if (!target || target.locked) return false;
+
+    const dCol =
+      dx === 0
+        ? 0
+        : Math.sign(dx) * Math.max(1, Math.round(Math.abs(dx) / GRID_CELL_CM));
+    const dRow =
+      dy === 0
+        ? 0
+        : Math.sign(dy) * Math.max(1, Math.round(Math.abs(dy) / GRID_CELL_CM));
+
+    const currentTile = itemToTileTopLeft(target);
+    const nextCol = currentTile.col + dCol;
+    const nextRow = currentTile.row + dRow;
+    const nextRotation = normalizeQuarterRotation(target.rotation);
+
+    const evaluation = evaluateTilePlacement({
+      item: { ...target, rotation: nextRotation },
+      col: nextCol,
+      row: nextRow,
+      boundary: active.boundary,
+      otherItems: active.items,
+      openings: active.openings,
+    });
+    if (!evaluation.valid) return false;
+
+    set((state) => {
+      const nextProject = updateActiveVariantInProject(
+        state.project,
+        (variant) => {
+          const current = variant.items.find((item) => item.id === id);
+          if (!current || current.locked) return null;
+          return {
+            ...variant,
+            items: variant.items.map((item) =>
+              item.id === id
+                ? {
+                    ...item,
+                    x: evaluation.itemX,
+                    y: evaluation.itemY,
+                    rotation: nextRotation,
+                  }
+                : item,
+            ),
+          };
+        },
+      );
+      if (!nextProject) return state;
+      return {
+        project: nextProject,
+        past: pushPast(state.past, state.project),
+        future: [],
+        pendingSnapshot: null,
+      };
+    });
+
+    return true;
   },
 
   toggleLockItem: (id) => {

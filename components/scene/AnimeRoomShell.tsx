@@ -10,10 +10,15 @@ import {
   getBoundaryRects,
   getItemCenter,
   getItemCorners,
+  getItemFootprint,
   getOpeningGeometry,
   getWallSegments,
+  GRID_CELL_CM,
+  tileKey,
   type OpeningGeometry,
   type SnapGuideLine,
+  type TileFootprint,
+  type TilePlacementEvaluation,
   type WallSegment,
 } from '@/lib/geometry';
 import type {
@@ -821,6 +826,42 @@ function OpeningUpperDetail({
 }
 
 // ---------------------------------------------------------------------------
+// Discrete 25 cm Tile Drag Preview & Border Helper
+// ---------------------------------------------------------------------------
+
+const TILE_SQUARE_SIZE_M = 0.228;
+const TILE_SQUARE_HALF_M = TILE_SQUARE_SIZE_M / 2;
+
+export interface TileDragPreview {
+  itemId: string;
+  originFootprint: TileFootprint;
+  evaluation: TilePlacementEvaluation;
+}
+
+function appendTileBorderSegments(
+  out: [number, number, number][],
+  wx: number,
+  y: number,
+  wz: number,
+  halfSize = TILE_SQUARE_HALF_M
+): void {
+  const x0 = wx - halfSize;
+  const x1 = wx + halfSize;
+  const z0 = wz - halfSize;
+  const z1 = wz + halfSize;
+  out.push(
+    [x0, y, z0],
+    [x1, y, z0],
+    [x1, y, z0],
+    [x1, y, z1],
+    [x1, y, z1],
+    [x0, y, z1],
+    [x0, y, z1],
+    [x0, y, z0]
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Main AnimeRoomShell Component
 // ---------------------------------------------------------------------------
 
@@ -839,6 +880,7 @@ export interface AnimeRoomShellProps {
   selectedOpeningId: string | null;
   issues: SpatialIssue[];
   snapGuides: SnapGuideLine[];
+  tileDragPreview: TileDragPreview | null;
   cameraPreset: CameraPreset;
   onFloorClick: () => void;
   onOpeningPointerDown: (opening: WallOpening, e: ThreeEvent<PointerEvent>) => void;
@@ -860,6 +902,7 @@ export function AnimeRoomShell({
   selectedOpeningId,
   issues,
   snapGuides,
+  tileDragPreview,
   cameraPreset,
   onFloorClick,
   onOpeningPointerDown,
@@ -949,13 +992,30 @@ export function AnimeRoomShell({
     };
   }, [plinthGeometry]);
 
-  // Dual-scale floor alignment grid (50 cm major + 25 cm subdivisions) strictly within boundary rects
+  // Dual-scale 25 cm discrete floor tile grid (50 cm major + 25 cm tile edges) strictly within boundary rects
   const { majorGridGeometry, minorGridGeometry } = useMemo(() => {
     const rects = getBoundaryRects(boundary);
     const majorPositions: number[] = [];
     const minorPositions: number[] = [];
-    const minorStepCm = 25;
-    const majorStepCm = 50;
+    const minorStepCm = GRID_CELL_CM;
+    const majorStepCm = GRID_CELL_CM * 2;
+    const seenSegments = new Set<string>();
+
+    const pushSegment = (
+      target: number[],
+      x1: number,
+      y: number,
+      z1: number,
+      x2: number,
+      z2: number
+    ) => {
+      const a = `${Math.round(x1 * 1000)},${Math.round(z1 * 1000)}`;
+      const b = `${Math.round(x2 * 1000)},${Math.round(z2 * 1000)}`;
+      const key = a < b ? `${a}|${b}` : `${b}|${a}`;
+      if (seenSegments.has(key)) return;
+      seenSegments.add(key);
+      target.push(x1, y, z1, x2, y, z2);
+    };
 
     for (const rect of rects) {
       const xStart = Math.ceil(rect.x / minorStepCm) * minorStepCm;
@@ -963,9 +1023,9 @@ export function AnimeRoomShell({
         const [wx, wz1] = coord.cmToWorld(x, rect.y);
         const [, wz2] = coord.cmToWorld(x, rect.y + rect.height);
         if (x % majorStepCm === 0) {
-          majorPositions.push(wx, 0.0046, wz1, wx, 0.0046, wz2);
+          pushSegment(majorPositions, wx, 0.0046, wz1, wx, wz2);
         } else {
-          minorPositions.push(wx, 0.0042, wz1, wx, 0.0042, wz2);
+          pushSegment(minorPositions, wx, 0.0042, wz1, wx, wz2);
         }
       }
       const yStart = Math.ceil(rect.y / minorStepCm) * minorStepCm;
@@ -973,9 +1033,9 @@ export function AnimeRoomShell({
         const [wx1, wz] = coord.cmToWorld(rect.x, y);
         const [wx2] = coord.cmToWorld(rect.x + rect.width, y);
         if (y % majorStepCm === 0) {
-          majorPositions.push(wx1, 0.0046, wz, wx2, 0.0046, wz);
+          pushSegment(majorPositions, wx1, 0.0046, wz, wx2, wz);
         } else {
-          minorPositions.push(wx1, 0.0042, wz, wx2, 0.0042, wz);
+          pushSegment(minorPositions, wx1, 0.0042, wz, wx2, wz);
         }
       }
     }
@@ -993,6 +1053,19 @@ export function AnimeRoomShell({
       minorGridGeometry.dispose();
     };
   }, [majorGridGeometry, minorGridGeometry]);
+
+  // Shared 22.8 cm × 22.8 cm flat tile geometry (leaving a crisp 2.2 cm seam between 25 cm tiles)
+  const tileSquareGeometry = useMemo(() => {
+    const geom = new THREE.PlaneGeometry(TILE_SQUARE_SIZE_M, TILE_SQUARE_SIZE_M);
+    geom.rotateX(-Math.PI / 2);
+    return geom;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      tileSquareGeometry.dispose();
+    };
+  }, [tileSquareGeometry]);
 
   // Opening geometries + blocked door lookup
   const openingGeometries = useMemo(() => {
@@ -1036,35 +1109,41 @@ export function AnimeRoomShell({
   const minorGridMatRef = useRef<THREE.LineBasicMaterial | null>(null);
 
   useEffect(() => {
-    if (majorGridMatRef.current) majorGridMatRef.current.opacity = 0;
-    if (minorGridMatRef.current) minorGridMatRef.current.opacity = 0;
-    if (majorGridLineRef.current) majorGridLineRef.current.visible = false;
-    if (minorGridLineRef.current) minorGridLineRef.current.visible = false;
-  }, []);
+    if (majorGridMatRef.current) majorGridMatRef.current.opacity = isNight ? 0.28 : 0.22;
+    if (minorGridMatRef.current) minorGridMatRef.current.opacity = isNight ? 0.18 : 0.14;
+    if (majorGridLineRef.current) majorGridLineRef.current.visible = true;
+    if (minorGridLineRef.current) minorGridLineRef.current.visible = true;
+  }, [isNight]);
 
   useFrame(({ camera }, delta) => {
     const dt = Math.min(delta, 0.1);
     const alpha = 1 - Math.exp(-dt * 11);
 
-    // Smoothly fade dual-scale floor placement grid in while dragging (or when Grid is pinned ON)
-    const targetMajorOpacity = isDraggingGridActive
+    // Always-visible 25 cm tile seams + 50 cm major edges, smoothly brightening on select / drag / Grid pin
+    const isGridActivelyDragging = isDraggingGridActive || tileDragPreview !== null;
+    const isGridEmphasized = isGridActivelyDragging || showGrid || selectedItemId !== null;
+    const targetMajorOpacity = isGridActivelyDragging
       ? isNight
-        ? 0.56
-        : 0.46
-      : showGrid
+        ? 0.52
+        : 0.48
+      : isGridEmphasized
         ? isNight
+          ? 0.44
+          : 0.4
+        : isNight
           ? 0.28
-          : 0.2
-        : 0;
-    const targetMinorOpacity = isDraggingGridActive
+          : 0.22;
+    const targetMinorOpacity = isGridActivelyDragging
       ? isNight
-        ? 0.26
-        : 0.22
-      : showGrid
+        ? 0.38
+        : 0.34
+      : isGridEmphasized
         ? isNight
-          ? 0.11
-          : 0.08
-        : 0;
+          ? 0.32
+          : 0.28
+        : isNight
+          ? 0.18
+          : 0.14;
     const gridAlpha = 1 - Math.exp(-dt * 15);
 
     const majorMat = majorGridMatRef.current;
@@ -1132,7 +1211,7 @@ export function AnimeRoomShell({
     }
   });
 
-  // Floor spatial feedback calculations (selected item + issue highlights)
+  // Floor spatial feedback calculations (selected item + issue highlights + rug elevation)
   const itemIssueSeverityMap = useMemo(() => {
     const map = new Map<string, 'error' | 'warning'>();
     if (!showIssues) return map;
@@ -1151,6 +1230,21 @@ export function AnimeRoomShell({
     [items, selectedItemId]
   );
 
+  const rugTileKeys = useMemo(() => {
+    const set = new Set<string>();
+    for (const item of items) {
+      if (!item.nonBlocking) continue;
+      const footprint = getItemFootprint(item);
+      for (const cell of footprint.cells) {
+        set.add(tileKey(cell.col, cell.row));
+      }
+    }
+    return set;
+  }, [items]);
+
+  const isDarkFloor = roomStyle.floorFinish === 'walnut-plank';
+  const minorGridColor = isNight ? '#A8C0F0' : isDarkFloor ? '#F2DFC8' : '#3E3347';
+  const majorGridColor = isNight ? '#C6D8FC' : isDarkFloor ? '#FFF1DE' : '#2C2638';
   const plinthColor = isNight ? '#1E263D' : '#DFD3C1';
   const baseboardColor = isNight ? '#4A3932' : '#8A6345';
   const curbCapColor = isNight ? '#364161' : '#D4C7B5';
@@ -1218,7 +1312,7 @@ export function AnimeRoomShell({
         </mesh>
       ))}
 
-      {/* Dual-scale 50 cm major + 25 cm minor placement grid (auto-appears while dragging or when Grid toggle is on) */}
+      {/* Always-visible 25 cm discrete floor tile grid (50 cm major + 25 cm tile seams) */}
       <lineSegments
         ref={minorGridLineRef}
         geometry={minorGridGeometry}
@@ -1226,8 +1320,9 @@ export function AnimeRoomShell({
       >
         <lineBasicMaterial
           ref={minorGridMatRef}
-          color={isNight ? '#A8C0F0' : '#3B324A'}
+          color={minorGridColor}
           transparent
+          opacity={isNight ? 0.18 : 0.14}
           depthWrite={false}
         />
       </lineSegments>
@@ -1238,8 +1333,9 @@ export function AnimeRoomShell({
       >
         <lineBasicMaterial
           ref={majorGridMatRef}
-          color={isNight ? '#C2D4FA' : '#2C2638'}
+          color={majorGridColor}
           transparent
+          opacity={isNight ? 0.28 : 0.22}
           depthWrite={false}
         />
       </lineSegments>
@@ -1398,11 +1494,13 @@ export function AnimeRoomShell({
         );
       })}
 
-      {/* Floor Door Swing Arcs (visible when selected, blocked, or showClearance enabled) */}
+      {/* Floor Door Swing Arcs (visible when selected, blocked, showClearance, or drag hits a door) */}
       {openingGeometries.map((geom) => {
         if (geom.opening.kind !== 'door' || !geom.doorArc) return null;
         const isSelected = selectedOpeningId === geom.opening.id;
-        const isBlocked = blockedOpeningIds.has(geom.opening.id);
+        const isDoorDragBlocked =
+          tileDragPreview?.evaluation.blockedReasons.includes('door-blocked') ?? false;
+        const isBlocked = blockedOpeningIds.has(geom.opening.id) || isDoorDragBlocked;
         if (!isSelected && !isBlocked && !showClearance) return null;
 
         const arcPoints3D = geom.doorArc.swingPolygon.map((pt) => {
@@ -1440,6 +1538,7 @@ export function AnimeRoomShell({
         items.map((item) => {
           const severity = itemIssueSeverityMap.get(item.id);
           if (!severity) return null;
+          if (tileDragPreview && tileDragPreview.itemId === item.id) return null;
           const center = getItemCenter(item);
           const [cx, cz] = coord.cmToWorld(center.x, center.y);
           const wM = item.width / CM_PER_UNIT + 0.05;
@@ -1477,8 +1576,40 @@ export function AnimeRoomShell({
           );
         })}
 
-      {/* Selected Item Floor Selection Ring + Corner Ticks */}
-      {selectedItem && (() => {
+      {/* Selected Item Occupied Square Tiles + Outer Selection Ring (when not actively dragging) */}
+      {selectedItem && tileDragPreview?.itemId !== selectedItem.id && (() => {
+        const footprint = getItemFootprint(selectedItem);
+        const isNonBlocking = selectedItem.nonBlocking === true;
+        const borderSegments: [number, number, number][] = [];
+        let sitsOverRug = false;
+
+        const tileMeshes = footprint.cells.map((cell) => {
+          const [wx, wz] = coord.cmToWorld(
+            (cell.col + 0.5) * GRID_CELL_CM,
+            (cell.row + 0.5) * GRID_CELL_CM
+          );
+          const isOverRug = !isNonBlocking && rugTileKeys.has(tileKey(cell.col, cell.row));
+          if (isOverRug) sitsOverRug = true;
+          const tileY = isOverRug ? 0.023 : 0.006;
+          appendTileBorderSegments(borderSegments, wx, tileY + 0.0005, wz);
+
+          return (
+            <mesh
+              key={`selected-tile-${cell.col}-${cell.row}`}
+              geometry={tileSquareGeometry}
+              position={[wx, tileY, wz]}
+              renderOrder={6}
+            >
+              <meshBasicMaterial
+                color={accentColor}
+                transparent
+                opacity={isNight ? 0.2 : 0.18}
+                depthWrite={false}
+              />
+            </mesh>
+          );
+        });
+
         const center = getItemCenter(selectedItem);
         const [cx, cz] = coord.cmToWorld(center.x, center.y);
         const pad = 0.045;
@@ -1486,7 +1617,7 @@ export function AnimeRoomShell({
         const hd = selectedItem.depth / (2 * CM_PER_UNIT) + pad;
         const tick = Math.min(0.16, Math.min(hw, hd) * 0.45);
         const rotY = coord.rotationDegToRad(selectedItem.rotation);
-        const ringY = 0.018;
+        const ringY = sitsOverRug ? 0.0245 : 0.018;
 
         const loop: [number, number, number][] = [
           [-hw, ringY, -hd],
@@ -1520,33 +1651,174 @@ export function AnimeRoomShell({
         ];
 
         return (
-          <group position={[cx, 0, cz]} rotation={[0, rotY, 0]}>
-            <mesh position={[0, 0.0035, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-              <planeGeometry args={[hw * 2, hd * 2]} />
-              <meshBasicMaterial
+          <group name="selected-item-tile-occupancy">
+            {tileMeshes}
+            {borderSegments.length >= 2 && (
+              <Line
+                segments
+                points={borderSegments}
                 color={accentColor}
+                lineWidth={1.3}
                 transparent
-                opacity={isNight ? 0.14 : 0.1}
+                opacity={0.48}
+                depthWrite={false}
+                renderOrder={7}
+              />
+            )}
+            <group position={[cx, 0, cz]} rotation={[0, rotY, 0]}>
+              <Line
+                points={loop}
+                color={accentColor}
+                lineWidth={2}
+                transparent
+                opacity={0.92}
+                depthWrite={false}
+                renderOrder={8}
+              />
+              {cornerTicks.map((pts, idx) => (
+                <Line
+                  key={idx}
+                  points={pts}
+                  color={accentColor}
+                  lineWidth={3}
+                  transparent
+                  opacity={0.96}
+                  depthWrite={false}
+                  renderOrder={8}
+                />
+              ))}
+            </group>
+          </group>
+        );
+      })()}
+
+      {/* Active Drag Preview: Ghost Origin Tile Set + Per-Tile Valid/Blocked Target Squares */}
+      {tileDragPreview && (() => {
+        const { originFootprint, evaluation } = tileDragPreview;
+        const draggedItem = items.find((entry) => entry.id === tileDragPreview.itemId);
+        const draggedIsNonBlocking = draggedItem?.nonBlocking === true;
+
+        const originFillColor = isNight ? '#94A3B8' : '#4E4659';
+        const originBorderColor = isNight ? '#CBD5E1' : '#5B5268';
+        let originOverRug = false;
+
+        const originTileMeshes = originFootprint.cells.map((cell) => {
+          const [wx, wz] = coord.cmToWorld(
+            (cell.col + 0.5) * GRID_CELL_CM,
+            (cell.row + 0.5) * GRID_CELL_CM
+          );
+          const isOverRug = !draggedIsNonBlocking && rugTileKeys.has(tileKey(cell.col, cell.row));
+          if (isOverRug) originOverRug = true;
+          const tileY = isOverRug ? 0.021 : 0.0055;
+          return (
+            <mesh
+              key={`origin-tile-${cell.col}-${cell.row}`}
+              geometry={tileSquareGeometry}
+              position={[wx, tileY, wz]}
+              renderOrder={5}
+            >
+              <meshBasicMaterial
+                color={originFillColor}
+                transparent
+                opacity={0.16}
                 depthWrite={false}
               />
             </mesh>
+          );
+        });
+
+        const oMinX = originFootprint.col * GRID_CELL_CM;
+        const oMaxX = (originFootprint.col + originFootprint.cols) * GRID_CELL_CM;
+        const oMinY = originFootprint.row * GRID_CELL_CM;
+        const oMaxY = (originFootprint.row + originFootprint.rows) * GRID_CELL_CM;
+        const [ox0, oz0] = coord.cmToWorld(oMinX, oMinY);
+        const [ox1, oz1] = coord.cmToWorld(oMaxX, oMaxY);
+        const originPerimeterY = originOverRug ? 0.0216 : 0.0065;
+        const originPerimeter: [number, number, number][] = [
+          [ox0, originPerimeterY, oz0],
+          [ox1, originPerimeterY, oz0],
+          [ox1, originPerimeterY, oz1],
+          [ox0, originPerimeterY, oz1],
+          [ox0, originPerimeterY, oz0],
+        ];
+
+        const validFillColor = isNight ? '#22C55E' : '#16A34A';
+        const validBorderColor = isNight ? '#4ADE80' : '#15803D';
+        const blockedFillColor = isNight ? '#F43F5E' : '#DC2626';
+        const blockedBorderColor = isNight ? '#FB7185' : '#B91C1C';
+
+        const validBorderSegments: [number, number, number][] = [];
+        const blockedBorderSegments: [number, number, number][] = [];
+
+        const targetTileMeshes = evaluation.tiles.map((tile) => {
+          const [wx, wz] = coord.cmToWorld(
+            (tile.col + 0.5) * GRID_CELL_CM,
+            (tile.row + 0.5) * GRID_CELL_CM
+          );
+          const isValid = tile.status === 'valid';
+          if (isValid) {
+            appendTileBorderSegments(validBorderSegments, wx, 0.0248, wz);
+          } else {
+            appendTileBorderSegments(blockedBorderSegments, wx, 0.0248, wz);
+          }
+
+          return (
+            <mesh
+              key={`target-tile-${tile.col}-${tile.row}`}
+              geometry={tileSquareGeometry}
+              position={[wx, 0.024, wz]}
+              renderOrder={10}
+            >
+              <meshBasicMaterial
+                color={isValid ? validFillColor : blockedFillColor}
+                transparent
+                opacity={isValid ? 0.44 : 0.56}
+                depthWrite={false}
+              />
+            </mesh>
+          );
+        });
+
+        return (
+          <group name="tile-drag-preview">
+            {originTileMeshes}
             <Line
-              points={loop}
-              color={accentColor}
-              lineWidth={2}
+              points={originPerimeter}
+              color={originBorderColor}
+              lineWidth={1.6}
+              dashed
+              dashSize={0.07}
+              gapSize={0.045}
               transparent
-              opacity={0.92}
+              opacity={0.58}
+              depthWrite={false}
+              renderOrder={6}
             />
-            {cornerTicks.map((pts, idx) => (
+            {targetTileMeshes}
+            {validBorderSegments.length >= 2 && (
               <Line
-                key={idx}
-                points={pts}
-                color={accentColor}
-                lineWidth={3}
+                segments
+                points={validBorderSegments}
+                color={validBorderColor}
+                lineWidth={2}
+                transparent
+                opacity={0.92}
+                depthWrite={false}
+                renderOrder={11}
+              />
+            )}
+            {blockedBorderSegments.length >= 2 && (
+              <Line
+                segments
+                points={blockedBorderSegments}
+                color={blockedBorderColor}
+                lineWidth={2.4}
                 transparent
                 opacity={0.96}
+                depthWrite={false}
+                renderOrder={11}
               />
-            ))}
+            )}
           </group>
         );
       })()}
