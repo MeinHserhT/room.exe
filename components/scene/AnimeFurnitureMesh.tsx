@@ -1,21 +1,35 @@
 'use client';
 
 import { memo, useMemo } from 'react';
-import * as THREE from 'three';
 import { Edges } from '@react-three/drei';
+import { getDefaultHeightForSvgKind } from '@/lib/catalog';
 import type { LightingMood, PlacedItem } from '@/lib/geometry/types';
 import { CustomGlbMesh } from './CustomGlbMesh';
 import { renderDecorFurnitureMesh } from './DecorFurnitureMeshes';
 import { renderTabletopMesh } from './TabletopMeshes';
 import {
-  getAnimeInkColor,
   getCheckeredRugTexture,
-  getDefaultHeightCm,
   getToonGradientMap,
   getWovenRugTexture,
   mixHex,
+  resolveOutlineColor,
   tintHex,
 } from './toonMaterials';
+import {
+  BOOK_COLORS,
+  LEAF_DARK,
+  LEAF_LIGHT,
+  LEAF_MID,
+  LINEN_CREAM,
+  METAL_BRASS,
+  METAL_DARK,
+  ToonBox,
+  WOOD_BIRCH,
+  WOOD_HONEY,
+  WOOD_OAK,
+  WOOD_WALNUT,
+  type FurnitureMeshContext,
+} from './toonPrimitives';
 
 export interface AnimeFurnitureMeshProps {
   item: PlacedItem;
@@ -25,96 +39,7 @@ export interface AnimeFurnitureMeshProps {
   issueSeverity?: 'error' | 'warning' | null;
 }
 
-interface MeshContext {
-  w: number;
-  d: number;
-  h: number;
-  color: string;
-  variant: string;
-  lightingMood: LightingMood;
-  inkColor: string;
-  grad3: THREE.DataTexture;
-  grad4: THREE.DataTexture;
-  lampGlow: number;
-  screenGlow: number;
-}
-
-// Warm Studio Ghibli / Shinkai wood, linen, and foliage base tones
-const WOOD_HONEY = '#C99663';
-const WOOD_OAK = '#D6AB7A';
-const WOOD_WALNUT = '#7A553E';
-const WOOD_BIRCH = '#E5CFAF';
-const LINEN_CREAM = '#F7F1E5';
-const METAL_DARK = '#3B3A49';
-const METAL_BRASS = '#D5A960';
-const LEAF_DARK = '#3C6E47';
-const LEAF_MID = '#4E8557';
-const LEAF_LIGHT = '#69A06B';
-const BOOK_COLORS = ['#C25438', '#4F778C', '#D8A24A', '#5E8565', '#E8DAC2', '#7E648F'] as const;
-
-function resolveOutlineColor(
-  lightingMood: LightingMood,
-  isSelected?: boolean,
-  issueSeverity?: 'error' | 'warning' | null
-): string {
-  const isNight = lightingMood === 'night';
-  if (issueSeverity === 'error') return isNight ? '#FB7185' : '#C81E3A';
-  if (issueSeverity === 'warning') return isNight ? '#FBBF24' : '#9A4A06';
-  if (isSelected) return isNight ? '#FF8E63' : '#C2411D';
-  return getAnimeInkColor(lightingMood);
-}
-
-interface BoxProp {
-  pos: [number, number, number];
-  size: [number, number, number];
-  color: string;
-  grad: THREE.DataTexture;
-  ink?: string;
-  edges?: boolean;
-  emissive?: string;
-  emissiveIntensity?: number;
-  transparent?: boolean;
-  opacity?: number;
-  rot?: [number, number, number];
-  castShadow?: boolean;
-  receiveShadow?: boolean;
-}
-
-function ToonBox({
-  pos,
-  size,
-  color,
-  grad,
-  ink,
-  edges = false,
-  emissive,
-  emissiveIntensity = 0,
-  transparent = false,
-  opacity = 1,
-  rot,
-  castShadow = true,
-  receiveShadow = true,
-}: BoxProp) {
-  return (
-    <mesh
-      position={pos}
-      rotation={rot}
-      castShadow={castShadow}
-      receiveShadow={receiveShadow}
-    >
-      <boxGeometry args={size} />
-      <meshToonMaterial
-        color={color}
-        gradientMap={grad}
-        emissive={emissive ?? '#000000'}
-        emissiveIntensity={emissiveIntensity}
-        transparent={transparent}
-        opacity={opacity}
-      />
-      {edges && ink && <Edges threshold={22} color={ink} scale={1.002} />}
-    </mesh>
-  );
-}
+type MeshContext = FurnitureMeshContext;
 
 // ---------------------------------------------------------------------------
 // 1. BED ('japanese-low' | 'nordic-oak' | 'cozy-canopy')
@@ -3145,7 +3070,7 @@ function AnimeFurnitureMeshInner({
 
   const w = Math.max(0.08, item.width / 100);
   const d = Math.max(0.08, item.depth / 100);
-  const h = Math.max(0.02, (item.height ?? getDefaultHeightCm(svgKind)) / 100);
+  const h = Math.max(0.02, (item.height ?? getDefaultHeightForSvgKind(svgKind)) / 100);
   const inkColor = resolveOutlineColor(lightingMood, isSelected, issueSeverity);
   const lampGlow = lightingMood === 'night' ? 1.0 : lightingMood === 'afternoon' ? 0.18 : 0;
   const screenGlow = lightingMood === 'night' ? 0.85 : lightingMood === 'afternoon' ? 0.22 : 0.08;
@@ -3213,4 +3138,27 @@ function AnimeFurnitureMeshInner({
   }
 }
 
-export const AnimeFurnitureMesh = memo(AnimeFurnitureMeshInner);
+function areFurnitureMeshPropsEqual(
+  prev: AnimeFurnitureMeshProps,
+  next: AnimeFurnitureMeshProps,
+): boolean {
+  return (
+    prev.svgKind === next.svgKind &&
+    prev.lightingMood === next.lightingMood &&
+    prev.isSelected === next.isSelected &&
+    prev.issueSeverity === next.issueSeverity &&
+    prev.item.width === next.item.width &&
+    prev.item.depth === next.item.depth &&
+    prev.item.height === next.item.height &&
+    prev.item.color === next.item.color &&
+    prev.item.styleVariant === next.item.styleVariant &&
+    prev.item.customModelId === next.item.customModelId &&
+    prev.item.customModelName === next.item.customModelName &&
+    prev.item.label === next.item.label
+  );
+}
+
+export const AnimeFurnitureMesh = memo(
+  AnimeFurnitureMeshInner,
+  areFurnitureMeshPropsEqual,
+);

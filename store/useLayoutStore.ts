@@ -15,7 +15,6 @@ import type {
   RoomStyle,
   WallFinishId,
   WallOpening,
-  WorkspaceMode,
 } from '../lib/geometry/types';
 import {
   getItemAabb,
@@ -48,6 +47,7 @@ import {
   getItemSurfaceProfile,
   type VolumetricPlacementEvaluation,
 } from '../lib/geometry/surfaces';
+import { DEFAULT_ROOM_STYLE } from '../lib/catalog';
 import {
   MAX_BOUNDARY_CM,
   MAX_ITEM_DIM_CM,
@@ -58,14 +58,10 @@ import {
   validateLayoutProject,
 } from '../lib/share';
 
+export { DEFAULT_ROOM_STYLE };
 export const STORAGE_KEY = 'room-exe-project-v1';
 export const MAX_HISTORY = 50;
 export const MAX_VARIANTS = 5;
-export const DEFAULT_ROOM_STYLE: RoomStyle = {
-  floorFinish: 'warm-oak',
-  wallFinish: 'washi-cream',
-  lightingMood: 'afternoon',
-};
 
 const SAVE_DEBOUNCE_MS = 300;
 const MIN_ITEM_DIM_CM = 20;
@@ -126,7 +122,6 @@ export interface LayoutStoreState {
 export interface LayoutStoreActions {
   loadProject: (project: LayoutProject, options?: LoadProjectOptions) => void;
   setProjectName: (name: string) => void;
-  setMode: (mode: WorkspaceMode) => void;
   setUnit: (unit: DisplayUnit) => void;
   setCurrency: (currency: Currency) => void;
   updateBoundary: (boundary: BoundaryShape) => void;
@@ -1014,22 +1009,6 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
         project: {
           ...state.project,
           name,
-          updatedAt: Date.now(),
-        },
-        past: pushPast(state.past, state.project),
-        future: [],
-        pendingSnapshot: null,
-      };
-    });
-  },
-
-  setMode: (mode) => {
-    set((state) => {
-      if (state.project.mode === mode) return state;
-      return {
-        project: {
-          ...state.project,
-          mode,
           updatedAt: Date.now(),
         },
         past: pushPast(state.past, state.project),
@@ -2266,7 +2245,7 @@ function schedulePersist(project: LayoutProject): void {
 }
 
 useLayoutStore.subscribe((state, prevState) => {
-  if (state.project !== prevState.project) {
+  if (state.project !== prevState.project && state.pendingSnapshot === null) {
     schedulePersist(state.project);
   }
 });

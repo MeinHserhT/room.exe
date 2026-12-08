@@ -1,3 +1,4 @@
+import { roundHalf } from '../units';
 import {
   getItemClearancePolygons,
   getItemCorners,
@@ -26,11 +27,6 @@ const DOOR_SWING_TOLERANCE_CM = 0.5;
 const CLEARANCE_TOLERANCE_CM = 1.0;
 const WALKWAY_MIN_GAP_CM = 5.0;
 const WALKWAY_MAX_GAP_CM = 60.0;
-
-function roundToHalfCm(value: number): number {
-  const rounded = Math.round(value * 2) / 2;
-  return Object.is(rounded, -0) ? 0 : rounded;
-}
 
 function projectPolygon(poly: PointCm[], axisX: number, axisY: number): { min: number; max: number } {
   let min = Infinity;
@@ -382,7 +378,7 @@ export function analyzeSpatialIssues(
             code: 'CLEARANCE_BLOCKED',
             severity: 'warning',
             itemIds: [item.id, other.id],
-            clearanceCm: roundToHalfCm(actualGap),
+            clearanceCm: roundHalf(actualGap),
           });
         }
       }
@@ -415,7 +411,7 @@ export function analyzeSpatialIssues(
             code: 'NARROW_WALKWAY',
             severity: 'warning',
             itemIds: [a.id, b.id],
-            clearanceCm: roundToHalfCm(dist),
+            clearanceCm: roundHalf(dist),
           });
         }
       }
@@ -436,7 +432,7 @@ export function analyzeSpatialIssues(
             code: 'NARROW_WALKWAY',
             severity: 'warning',
             itemIds: [item.id],
-            clearanceCm: roundToHalfCm(gap),
+            clearanceCm: roundHalf(gap),
           });
         }
       }

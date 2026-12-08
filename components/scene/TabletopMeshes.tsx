@@ -3,87 +3,26 @@
 import type { ReactNode } from 'react';
 import * as THREE from 'three';
 import { Edges } from '@react-three/drei';
-import type { LightingMood } from '@/lib/geometry/types';
 import { mixHex, tintHex } from './toonMaterials';
+import {
+  BOOK_COLORS,
+  LEAF_DARK,
+  LEAF_LIGHT,
+  LEAF_MID,
+  LINEN_CREAM,
+  METAL_BRASS,
+  METAL_DARK,
+  TERRACOTTA,
+  ToonBox,
+  WOOD_HONEY,
+  WOOD_OAK,
+  WOOD_WALNUT,
+  type FurnitureMeshContext,
+} from './toonPrimitives';
 
-export interface TabletopMeshContext {
-  w: number;
-  d: number;
-  h: number;
-  color: string;
-  variant: string;
-  lightingMood: LightingMood;
-  inkColor: string;
-  grad3: THREE.DataTexture;
-  grad4: THREE.DataTexture;
-  lampGlow: number;
-  screenGlow: number;
-}
+export type TabletopMeshContext = FurnitureMeshContext;
 
-const WOOD_HONEY = '#C99663';
-const WOOD_OAK = '#D6AB7A';
-const WOOD_WALNUT = '#7A553E';
-const LINEN_CREAM = '#F7F1E5';
-const METAL_DARK = '#3B3A49';
-const METAL_BRASS = '#D5A960';
 const METAL_SILVER = '#D4DAE3';
-const TERRACOTTA = '#C87552';
-const LEAF_DARK = '#3C6E47';
-const LEAF_MID = '#4E8557';
-const LEAF_LIGHT = '#69A06B';
-const BOOK_COLORS = ['#C25438', '#4F778C', '#D8A24A', '#5E8565', '#E8DAC2', '#7E648F'] as const;
-
-interface ToonBoxProps {
-  pos: [number, number, number];
-  size: [number, number, number];
-  color: string;
-  grad: THREE.DataTexture;
-  ink?: string;
-  edges?: boolean;
-  emissive?: string;
-  emissiveIntensity?: number;
-  transparent?: boolean;
-  opacity?: number;
-  rot?: [number, number, number];
-  castShadow?: boolean;
-  receiveShadow?: boolean;
-}
-
-function ToonBox({
-  pos,
-  size,
-  color,
-  grad,
-  ink,
-  edges = false,
-  emissive,
-  emissiveIntensity = 0,
-  transparent = false,
-  opacity = 1,
-  rot,
-  castShadow = true,
-  receiveShadow = true,
-}: ToonBoxProps) {
-  return (
-    <mesh
-      position={pos}
-      rotation={rot}
-      castShadow={castShadow}
-      receiveShadow={receiveShadow}
-    >
-      <boxGeometry args={size} />
-      <meshToonMaterial
-        color={color}
-        gradientMap={grad}
-        emissive={emissive ?? '#000000'}
-        emissiveIntensity={emissiveIntensity}
-        transparent={transparent}
-        opacity={opacity}
-      />
-      {edges && ink && <Edges threshold={22} color={ink} scale={1.002} />}
-    </mesh>
-  );
-}
 
 // Shared glowing anime sunset screen face for monitors and laptops
 function AnimeSunsetScreen({

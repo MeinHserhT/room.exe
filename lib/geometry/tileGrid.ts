@@ -1,7 +1,7 @@
 import { getOpeningGeometry } from './bounds';
 import { polygonsIntersect } from './collision';
 import { getBoundaryRects, isPolygonInsideBoundary } from './polygon';
-import type { BoundaryShape, Locale, PlacedItem, PointCm, WallOpening } from './types';
+import type { BoundaryShape, PlacedItem, PointCm, WallOpening } from './types';
 
 export const BASE_GRID_CM = 5;
 export const GRID_CELL_CM = 25;
@@ -47,26 +47,6 @@ export interface TilePlacementEvaluation {
   itemY: number;
 }
 
-export interface EvaluateTilePlacementArgs {
-  item: Pick<PlacedItem, 'id' | 'width' | 'depth' | 'rotation' | 'nonBlocking'>;
-  col: number;
-  row: number;
-  boundary: BoundaryShape;
-  otherItems: PlacedItem[];
-  openings: WallOpening[];
-  cellCm?: number;
-}
-
-export interface EvaluatePlacementAtCmArgs {
-  item: Pick<PlacedItem, 'id' | 'width' | 'depth' | 'rotation' | 'nonBlocking'>;
-  minXCm: number;
-  minYCm: number;
-  boundary: BoundaryShape;
-  otherItems: PlacedItem[];
-  openings: WallOpening[];
-  cellCm?: number;
-}
-
 export interface FindNearestValidTilePlacementArgs {
   item: Pick<PlacedItem, 'id' | 'width' | 'depth' | 'rotation' | 'nonBlocking'>;
   preferredCol: number;
@@ -86,7 +66,7 @@ export interface NearestValidTilePlacement {
   footprint: TileFootprint;
 }
 
-function cleanZero(value: number): number {
+export function cleanZero(value: number): number {
   return Object.is(value, -0) ? 0 : value;
 }
 
@@ -337,26 +317,6 @@ export function isTileInsideRoom(
 }
 
 /**
- * Returns all playable floor tile coordinates inside `boundary` in row-major order.
- */
-export function getRoomFloorTiles(
-  boundary: BoundaryShape,
-  cellCm = BASE_GRID_CM,
-): TileCoord[] {
-  const safeCell = resolveCellCm(cellCm, BASE_GRID_CM);
-  const { cols, rows } = getRoomGridDimensions(boundary, safeCell);
-  const tiles: TileCoord[] = [];
-  for (let row = 0; row < rows; row++) {
-    for (let col = 0; col < cols; col++) {
-      if (isTileInsideRoom(col, row, boundary, safeCell)) {
-        tiles.push({ col, row });
-      }
-    }
-  }
-  return tiles;
-}
-
-/**
  * Returns the rotated effective footprint size in tiles and centimeters for an item
  * locked to quarter-turn rotation (`0 | 90 | 180 | 270`).
  */
@@ -554,137 +514,6 @@ export function getDoorBlockedTiles(
   }
 
   return blocked;
-}
-
-/**
- * Collects all tile keys (`"col,row"`) occupied by blocking items
- * (`!item.nonBlocking`), optionally excluding `excludeItemId`.
- */
-export function getOccupiedTileSet(
-  items: PlacedItem[],
-  excludeItemId?: string,
-  cellCm = BASE_GRID_CM,
-): Set<string> {
-  const safeCell = resolveCellCm(cellCm, BASE_GRID_CM);
-  const occupied = new Set<string>();
-
-  for (const item of items) {
-    if (item.nonBlocking) continue;
-    if (excludeItemId !== undefined && item.id === excludeItemId) continue;
-
-    const footprint = getItemFootprint(item, safeCell);
-    for (const cell of footprint.cells) {
-      occupied.add(tileKey(cell.col, cell.row));
-    }
-  }
-
-  return occupied;
-}
-
-/**
- * Evaluates placing `item` at tile top-left `(col, row)`, returning per-tile
- * statuses (`valid`, `out-of-bounds`, `occupied`, `door-blocked`), deduplicated
- * `blockedReasons`, and exact target `(itemX, itemY)` coordinates.
- *
- * Layer rules:
- * - Blocking items (`!item.nonBlocking`): must fit inside room tiles, avoid
- *   other blocking items' tiles, and avoid inward door swing tiles.
- * - Non-blocking items (`item.nonBlocking === true`, e.g. rugs): must fit inside
- *   room tiles only; freely coexist beneath blocking furniture and door swings.
- */
-export function evaluateTilePlacement(args: EvaluateTilePlacementArgs): TilePlacementEvaluation {
-  const { item, col, row, boundary, otherItems, openings } = args;
-  const safeCell = resolveCellCm(args.cellCm, BASE_GRID_CM);
-  const rotation = normalizeQuarterRotation(item.rotation);
-  const { cols, rows } = getItemEffectiveTileSize(
-    {
-      width: item.width,
-      depth: item.depth,
-      rotation,
-    },
-    safeCell,
-  );
-  const footprint = getFootprintAtTile(col, row, cols, rows, safeCell);
-  const { x: itemX, y: itemY } = tileTopLeftToItemXY(
-    col,
-    row,
-    item.width,
-    item.depth,
-    rotation,
-    safeCell,
-  );
-
-  const isNonBlocking = item.nonBlocking === true;
-  const occupied = isNonBlocking ? null : getOccupiedTileSet(otherItems, item.id, safeCell);
-  const doorBlocked = isNonBlocking ? null : getDoorBlockedTiles(openings, boundary, safeCell);
-
-  const tiles: EvaluatedTile[] = [];
-  const reasonSet = new Set<TileBlockedReason>();
-
-  for (const cell of footprint.cells) {
-    if (!isTileInsideRoom(cell.col, cell.row, boundary, safeCell)) {
-      tiles.push({ col: cell.col, row: cell.row, status: 'out-of-bounds' });
-      reasonSet.add('out-of-bounds');
-      continue;
-    }
-
-    if (isNonBlocking) {
-      tiles.push({ col: cell.col, row: cell.row, status: 'valid' });
-      continue;
-    }
-
-    const key = tileKey(cell.col, cell.row);
-    const isOccupied = occupied !== null && occupied.has(key);
-    const isDoor = doorBlocked !== null && doorBlocked.has(key);
-
-    if (isOccupied) {
-      reasonSet.add('occupied');
-    }
-    if (isDoor) {
-      reasonSet.add('door-blocked');
-    }
-
-    const status: TileCellStatus = isOccupied
-      ? 'occupied'
-      : isDoor
-        ? 'door-blocked'
-        : 'valid';
-    tiles.push({ col: cell.col, row: cell.row, status });
-  }
-
-  const orderedReasons: TileBlockedReason[] = ['out-of-bounds', 'occupied', 'door-blocked'];
-  const blockedReasons = orderedReasons.filter((reason) => reasonSet.has(reason));
-
-  return {
-    valid: blockedReasons.length === 0,
-    footprint,
-    tiles,
-    blockedReasons,
-    itemX,
-    itemY,
-  };
-}
-
-/**
- * Evaluates placing `item` at centimeter AABB top-left `(minXCm, minYCm)` by
- * converting to `(col, row)` at `cellCm` (default `BASE_GRID_CM` = 5 cm) and
- * delegating to `evaluateTilePlacement`.
- */
-export function evaluatePlacementAtCm(
-  args: EvaluatePlacementAtCmArgs,
-): TilePlacementEvaluation {
-  const safeCell = resolveCellCm(args.cellCm, BASE_GRID_CM);
-  const col = cleanZero(Math.round(args.minXCm / safeCell));
-  const row = cleanZero(Math.round(args.minYCm / safeCell));
-  return evaluateTilePlacement({
-    item: args.item,
-    col,
-    row,
-    boundary: args.boundary,
-    otherItems: args.otherItems,
-    openings: args.openings,
-    cellCm: safeCell,
-  });
 }
 
 /**
@@ -901,29 +730,4 @@ export function findNearestValidTilePlacement(
   }
 
   return null;
-}
-
-/**
- * Formats an item's effective tile footprint dimensions for UI badges
- * (e.g. `'6×8 ô'` in Vietnamese or `'6×8 tiles'` in English).
- * Defaults to `GRID_CELL_CM` (25 cm) for backward compatibility.
- */
-export function formatTileDimensions(
-  widthCm: number,
-  depthCm: number,
-  locale: Locale,
-  rotation = 0,
-  cellCm = GRID_CELL_CM,
-): string {
-  const safeCell = resolveCellCm(cellCm, GRID_CELL_CM);
-  const { cols, rows } = getItemEffectiveTileSize(
-    {
-      width: widthCm,
-      depth: depthCm,
-      rotation,
-    },
-    safeCell,
-  );
-  const unit = locale === 'vi' ? 'ô' : 'tiles';
-  return `${cols}×${rows} ${unit}`;
 }

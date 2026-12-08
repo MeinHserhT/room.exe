@@ -9,8 +9,6 @@ import {
 export const THEME_STORAGE_KEY = 'room-exe-theme';
 export const LOCALE_STORAGE_KEY = 'room-exe-locale';
 export const GRID_STEP_STORAGE_KEY = 'room-exe-grid-step';
-export const MIN_ZOOM = 0.25;
-export const MAX_ZOOM = 4;
 
 export type ThemeMode = 'light' | 'dark';
 export type ActiveModal = null | 'room-config' | 'budget' | 'templates' | 'export';
@@ -24,11 +22,6 @@ export interface CameraOrbitStep {
   nonce: number;
 }
 
-export interface PanOffset {
-  x: number;
-  y: number;
-}
-
 export interface ToastMessage {
   id: number;
   message: string;
@@ -38,13 +31,9 @@ export interface ToastMessage {
 export interface UiStoreState {
   selectedItemId: string | null;
   selectedOpeningId: string | null;
-  zoom: number;
-  pan: PanOffset;
-  fitRequestCount: number;
   showGrid: boolean;
   gridStepCm: GridStepCm;
   showClearance: boolean;
-  showMeasurements: boolean;
   showIssues: boolean;
   locale: Locale;
   theme: ThemeMode;
@@ -66,20 +55,13 @@ export interface UiStoreActions {
   selectItem: (id: string | null) => void;
   selectOpening: (id: string | null) => void;
   clearSelection: () => void;
-  setZoom: (zoom: number) => void;
-  setPan: (pan: PanOffset) => void;
-  requestFitToScreen: () => void;
   toggleGrid: () => void;
   setShowGrid: (show: boolean) => void;
   setGridStepCm: (step: GridStepCm) => void;
   cycleGridStepCm: () => GridStepCm;
-  toggleClearance: () => void;
-  toggleMeasurements: () => void;
   toggleIssues: () => void;
   setLocale: (locale: Locale) => void;
   hydratePreferences: () => void;
-  setTheme: (theme: ThemeMode) => void;
-  toggleTheme: () => void;
   syncThemeFromLightingMood: (mood: LightingMood) => void;
   setActiveModal: (modal: ActiveModal) => void;
   setFocusedIssueId: (issueId: string | null) => void;
@@ -103,11 +85,6 @@ export type UiStore = UiStoreState & UiStoreActions;
 let toastIdCounter = 0;
 let themeSwitchRaf1: number | null = null;
 let themeSwitchRaf2: number | null = null;
-
-function clampZoom(value: number): number {
-  if (!Number.isFinite(value)) return 1;
-  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, value));
-}
 
 function isValidGridStep(value: unknown): value is GridStepCm {
   return value === 5 || value === 10 || value === 25;
@@ -223,13 +200,9 @@ function readStoredGridStep(): GridStepCm {
 export const useUiStore = create<UiStore>((set, get) => ({
   selectedItemId: null,
   selectedOpeningId: null,
-  zoom: 1,
-  pan: { x: 0, y: 0 },
-  fitRequestCount: 0,
   showGrid: false,
   gridStepCm: DEFAULT_GRID_STEP_CM,
   showClearance: true,
-  showMeasurements: true,
   showIssues: true,
   locale: 'vi',
   theme: 'light',
@@ -268,20 +241,6 @@ export const useUiStore = create<UiStore>((set, get) => ({
     });
   },
 
-  setZoom: (zoom) => {
-    if (!Number.isFinite(zoom)) return;
-    set({ zoom: clampZoom(zoom) });
-  },
-
-  setPan: (pan) => {
-    if (!Number.isFinite(pan.x) || !Number.isFinite(pan.y)) return;
-    set({ pan: { x: pan.x, y: pan.y } });
-  },
-
-  requestFitToScreen: () => {
-    set((state) => ({ fitRequestCount: state.fitRequestCount + 1 }));
-  },
-
   toggleGrid: () => {
     set((state) => ({ showGrid: !state.showGrid }));
   },
@@ -303,14 +262,6 @@ export const useUiStore = create<UiStore>((set, get) => ({
       GRID_STEP_OPTIONS[(idx + 1) % GRID_STEP_OPTIONS.length] ?? DEFAULT_GRID_STEP_CM;
     get().setGridStepCm(next);
     return next;
-  },
-
-  toggleClearance: () => {
-    set((state) => ({ showClearance: !state.showClearance }));
-  },
-
-  toggleMeasurements: () => {
-    set((state) => ({ showMeasurements: !state.showMeasurements }));
   },
 
   toggleIssues: () => {
@@ -337,17 +288,6 @@ export const useUiStore = create<UiStore>((set, get) => ({
     }
 
     set({ theme, locale, gridStepCm });
-  },
-
-  setTheme: (theme) => {
-    persistStorage(THEME_STORAGE_KEY, theme);
-    applyThemeToDom(theme, true);
-    set({ theme });
-  },
-
-  toggleTheme: () => {
-    const next: ThemeMode = get().theme === 'dark' ? 'light' : 'dark';
-    get().setTheme(next);
   },
 
   syncThemeFromLightingMood: (mood) => {

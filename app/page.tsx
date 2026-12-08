@@ -223,9 +223,17 @@ export default function HomePage() {
     syncThemeFromLightingMood(activeLightingMood);
   }, [hydrated, activeLightingMood, syncThemeFromLightingMood]);
 
+  // Skip full-room O(n^2) spatial analysis mid-drag; DragController3D already validates live placement.
+  const isDragging3D = useUiStore((s) => s.isDragging3D);
+  const pendingSnapshot = useLayoutStore((s) => s.pendingSnapshot);
+  const analysisProject = isDragging3D && pendingSnapshot ? pendingSnapshot : project;
+  const analysisVariant = useMemo(
+    () => getActiveVariant({ project: analysisProject }),
+    [analysisProject],
+  );
   const issues = useMemo(
-    () => analyzeSpatialIssues(activeVariant, project.mode),
-    [activeVariant, project.mode],
+    () => analyzeSpatialIssues(analysisVariant, analysisProject.mode),
+    [analysisVariant, analysisProject.mode],
   );
 
   const handleJumpToIssue = useCallback((issue: SpatialIssue) => {

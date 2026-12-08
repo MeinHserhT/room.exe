@@ -26,6 +26,7 @@ import {
   getPresetById,
   getPresetsByCategory,
   getStyleVariantsForSvgKind,
+  isDarkHex,
 } from '@/lib/catalog';
 import {
   BASE_GRID_CM,
@@ -60,12 +61,11 @@ import {
 } from '@/lib/share';
 import {
   cmToDisplayValue,
-  displayValueToCm,
   formatArea,
   formatDimensions,
   formatLength,
   formatWallLength,
-  parseLengthInput,
+  parseLengthOrFallbackCm,
 } from '@/lib/units';
 import {
   DEFAULT_ROOM_STYLE,
@@ -97,16 +97,6 @@ const MAX_PRICE = 1_000_000_000_000;
 const MIN_FURNITURE_DIM_CM = 20;
 const MAX_FURNITURE_DIM_CM = 500;
 
-function isDarkHex(hex: string): boolean {
-  const cleaned = hex.replace('#', '');
-  if (cleaned.length !== 6) return false;
-  const r = parseInt(cleaned.slice(0, 2), 16);
-  const g = parseInt(cleaned.slice(2, 4), 16);
-  const b = parseInt(cleaned.slice(4, 6), 16);
-  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return luminance < 0.52;
-}
-
 interface DraftLengthInputProps {
   id: string;
   label: string;
@@ -118,16 +108,6 @@ interface DraftLengthInputProps {
   helperText?: string;
   disabled?: boolean;
   onCommitCm: (nextCm: number) => boolean | void;
-}
-
-function parseDraftLengthCm(raw: string, unit: DisplayUnit): number | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const parsed = parseLengthInput(trimmed, unit);
-  if (parsed !== null) return parsed;
-  const fallbackNum = Number(trimmed.replace(',', '.'));
-  if (!Number.isFinite(fallbackNum)) return null;
-  return displayValueToCm(fallbackNum, unit);
 }
 
 function DraftLengthInput({
@@ -153,7 +133,7 @@ function DraftLengthInput({
   }, [formatted, focused]);
 
   const commit = () => {
-    const parsed = parseDraftLengthCm(draft, unit);
+    const parsed = parseLengthOrFallbackCm(draft, unit);
     if (parsed !== null && Number.isFinite(parsed)) {
       let clamped = Math.min(maxCm, Math.max(minCm, parsed));
       if (stepCm !== undefined && stepCm > 0) {

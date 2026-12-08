@@ -3,6 +3,7 @@ import { polygonsIntersect } from './collision';
 import { isPolygonInsideBoundary } from './polygon';
 import {
   BASE_GRID_CM,
+  cleanZero,
   findNearestValidTilePlacement,
   getDoorBlockedTiles,
   getFootprintAtTile,
@@ -189,10 +190,6 @@ const FLOOR_OR_SURFACE_PRESET_IDS = new Set<string>([
 ]);
 
 const DESK_PRESET_IDS = new Set<string>(['desk-120', 'desk-140', 'desk-150', 'desk']);
-
-function cleanZero(value: number): number {
-  return Object.is(value, -0) ? 0 : value;
-}
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
