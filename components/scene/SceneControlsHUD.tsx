@@ -73,7 +73,6 @@ export function SceneControlsHUD({
   const [gridPopoverOpen, setGridPopoverOpen] = useState(false);
 
   const hasRightDock = Boolean(selectedItemId || selectedOpeningId);
-  const bothSidebarsOpen = leftDrawerOpen && hasRightDock;
 
   useEffect(() => {
     if (isDragging3D && gridPopoverOpen) {
@@ -178,17 +177,15 @@ export function SceneControlsHUD({
   const activePresetLabel = tr.scene3d.cameraPresets[cameraPreset];
   const activeToolLabel = tr.scene3d.tools[sceneTool];
 
-  const desktopPaddingClass = leftDrawerOpen
-    ? hasRightDock
-      ? 'lg:pl-[316px] lg:pr-[324px]'
-      : 'lg:pl-[316px] lg:pr-3'
-    : hasRightDock
-      ? 'lg:pl-3 lg:pr-[324px]'
-      : 'lg:px-3';
+  const desktopPaddingClass = hasRightDock
+    ? 'lg:pl-3 lg:pr-[324px]'
+    : 'lg:px-3';
 
   return (
     <div
-      className={`pointer-events-none absolute inset-x-0 bottom-3 z-20 flex flex-col items-center gap-1.5 px-2 sm:px-3 lg:bottom-4 ${desktopPaddingClass}`}
+      className={`pointer-events-none absolute inset-x-0 bottom-3 z-20 flex flex-col items-center gap-1.5 px-2 transition-[transform] ui-ease sm:px-3 lg:bottom-4 ${
+        leftDrawerOpen ? 'lg:-translate-y-[200px]' : 'lg:translate-y-0'
+      } ${desktopPaddingClass}`}
     >
       {/* Relative wrapper keeps upward popover outside overflow-x-auto so it never clips */}
       <div className="relative max-w-full">
@@ -342,7 +339,7 @@ export function SceneControlsHUD({
                   <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span
                     className={`hidden whitespace-nowrap ${
-                      bothSidebarsOpen ? '2xl:inline' : 'lg:inline'
+                      hasRightDock ? 'xl:inline' : 'lg:inline'
                     }`}
                   >
                     {label}
@@ -524,7 +521,7 @@ export function SceneControlsHUD({
                 />
                 <span
                   className={`hidden whitespace-nowrap ${
-                    bothSidebarsOpen ? '2xl:inline' : 'lg:inline'
+                    hasRightDock ? 'xl:inline' : 'lg:inline'
                   }`}
                 >
                   {tr.scene3d.toggleIssues}
@@ -535,15 +532,17 @@ export function SceneControlsHUD({
         </div>
       </div>
 
-      {/* Calm desktop interaction hint, hidden during active drag */}
-      <p
-        aria-hidden={isDragging3D}
-        className={`hidden max-w-full truncate select-none rounded-full bg-panel/75 px-3 py-0.5 text-[0.8125rem] text-muted backdrop-blur-sm transition-opacity ui-ease lg:block ${
-          isDragging3D ? 'opacity-0' : 'opacity-90'
-        }`}
-      >
-        {tr.scene3d.dragHint}
-      </p>
+      {/* Calm desktop interaction hint, shown only when bottom dock is collapsed and not dragging */}
+      {!leftDrawerOpen && (
+        <p
+          aria-hidden={isDragging3D}
+          className={`hidden max-w-full truncate select-none rounded-full bg-panel/75 px-3 py-0.5 text-[0.8125rem] text-muted backdrop-blur-sm transition-opacity ui-ease lg:block ${
+            isDragging3D ? 'opacity-0' : 'opacity-90'
+          }`}
+        >
+          {tr.scene3d.dragHint}
+        </p>
+      )}
     </div>
   );
 }

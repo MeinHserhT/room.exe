@@ -59,6 +59,7 @@ export interface UiStoreState {
   leftDrawerOpen: boolean;
   catalogTab: CatalogTab;
   isDragging3D: boolean;
+  draggingCatalogPresetId: string | null;
 }
 
 export interface UiStoreActions {
@@ -94,6 +95,7 @@ export interface UiStoreActions {
   toggleLeftDrawer: () => void;
   setCatalogTab: (tab: CatalogTab) => void;
   setIsDragging3D: (dragging: boolean) => void;
+  setDraggingCatalogPresetId: (id: string | null) => void;
 }
 
 export type UiStore = UiStoreState & UiStoreActions;
@@ -242,6 +244,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
   leftDrawerOpen: true,
   catalogTab: 'furniture',
   isDragging3D: false,
+  draggingCatalogPresetId: null,
 
   selectItem: (id) => {
     set({
@@ -437,5 +440,9 @@ export const useUiStore = create<UiStore>((set, get) => ({
 
   setIsDragging3D: (isDragging3D) => {
     set({ isDragging3D });
+  },
+
+  setDraggingCatalogPresetId: (draggingCatalogPresetId) => {
+    set({ draggingCatalogPresetId });
   },
 }));

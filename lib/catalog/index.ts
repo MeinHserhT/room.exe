@@ -32,10 +32,11 @@ export interface CatalogCategory {
 }
 
 export const ROOM_CATEGORIES: CatalogCategory[] = [
+  { id: 'decor', label: { vi: 'Trang trí', en: 'Decor' } },
   { id: 'sleep', label: { vi: 'Giường ngủ', en: 'Sleep' } },
   { id: 'storage', label: { vi: 'Lưu trữ', en: 'Storage' } },
   { id: 'living', label: { vi: 'Làm việc & tiếp khách', en: 'Work & living' } },
-  { id: 'appliance', label: { vi: 'Gia dụng & trang trí', en: 'Appliances & decor' } },
+  { id: 'appliance', label: { vi: 'Gia dụng', en: 'Appliances' } },
 ];
 
 export const DESK_CATEGORIES: CatalogCategory[] = [];

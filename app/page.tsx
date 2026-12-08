@@ -80,7 +80,7 @@ function ToastBanner() {
     <div
       aria-live="polite"
       aria-atomic="true"
-      className="pointer-events-none fixed inset-x-0 bottom-[142px] z-50 flex justify-center px-4 lg:bottom-20"
+      className="pointer-events-none fixed inset-x-0 top-[66px] z-50 flex justify-center px-4 lg:top-[76px]"
     >
       {toast && (
         <div

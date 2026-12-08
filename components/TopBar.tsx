@@ -7,7 +7,7 @@ import {
   Menu,
   Moon,
   Package,
-  PanelLeft,
+  PanelBottom,
   Pencil,
   Plus,
   Receipt,
@@ -157,14 +157,10 @@ export function TopBar() {
             onClick={toggleLeftDrawer}
             aria-expanded={leftDrawerOpen}
             aria-label={
-              leftDrawerOpen
-                ? tr.catalog.collapseDrawer
-                : tr.catalog.expandDrawer
+              leftDrawerOpen ? tr.catalog.closeDock : tr.catalog.openDock
             }
             title={
-              leftDrawerOpen
-                ? tr.catalog.collapseDrawer
-                : tr.catalog.expandDrawer
+              leftDrawerOpen ? tr.catalog.closeDock : tr.catalog.openDock
             }
             className={`ui-press hidden h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] border lg:flex ${
               leftDrawerOpen
@@ -172,7 +168,7 @@ export function TopBar() {
                 : 'border-border-subtle bg-panel text-muted hover:bg-surface hover:text-ink'
             }`}
           >
-            <PanelLeft className="h-4 w-4" aria-hidden="true" />
+            <PanelBottom className="h-4 w-4" aria-hidden="true" />
           </button>
 
           <span className="shrink-0 select-none text-[1.0625rem] font-bold tracking-[-0.025em] text-ink">
