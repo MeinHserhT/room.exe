@@ -662,6 +662,7 @@ export function Room3DScene({
               items={activeVariant.items}
               roomStyle={roomStyle}
               showGrid={showGrid}
+              isDraggingGridActive={isDragging3D || isCatalogDragOver}
               showIssues={showIssues}
               showClearance={showClearance}
               sceneTool={sceneTool}

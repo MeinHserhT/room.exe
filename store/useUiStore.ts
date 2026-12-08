@@ -197,7 +197,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
   zoom: 1,
   pan: { x: 0, y: 0 },
   fitRequestCount: 0,
-  showGrid: true,
+  showGrid: false,
   showClearance: true,
   showMeasurements: true,
   showIssues: true,
