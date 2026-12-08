@@ -31,14 +31,19 @@ import {
 import {
   BASE_GRID_CM,
   MIN_TABLETOP_DIM_CM,
+  WALL_HEIGHT_CM,
+  WALL_MOUNT_MIN_ELEVATION_CM,
+  WALL_MOUNT_TOP_MARGIN_CM,
   canItemFitUnderTable,
   clampOpeningOffset,
   findSupportingSurfaceAt,
   getBoundaryAreaCm2,
   getItemAabb,
   getItemCorners,
+  getItemHeightCm,
   getItemPlacementZone,
   getWallSegments,
+  isWallMountedItem,
   normalizeQuarterRotation,
   polygonsIntersect,
   quantizeCmToStep,
@@ -245,25 +250,84 @@ function ItemQuickSwap({
     [item.presetId],
   );
   const svgKind = currentPreset?.svgKind ?? 'custom';
+  const isWallItem = isWallMountedItem(item);
   const placementZone = useMemo(() => getItemPlacementZone(item), [item]);
   const minFootprintDimCm =
     placementZone === 'surface' ? MIN_TABLETOP_DIM_CM : MIN_FURNITURE_DIM_CM;
 
+  const wallSegments = useMemo(
+    () => (isWallItem ? getWallSegments(activeVariant.boundary) : []),
+    [activeVariant.boundary, isWallItem],
+  );
+  const activeWallSide: WallSide = item.wallSide ?? 'top';
+  const maxWallElevationCm = Math.max(
+    WALL_MOUNT_MIN_ELEVATION_CM,
+    WALL_HEIGHT_CM - WALL_MOUNT_TOP_MARGIN_CM - getItemHeightCm(item),
+  );
+  const currentWallElevationCm = item.elevationCm ?? 135;
+  const wallHeightPresets = useMemo(
+    () => [
+      {
+        id: 'low',
+        label: tr.quickSwap.mountPresetLow,
+        cm: Math.min(maxWallElevationCm, 95),
+      },
+      {
+        id: 'eye',
+        label: tr.quickSwap.mountPresetEye,
+        cm: Math.min(maxWallElevationCm, 140),
+      },
+      {
+        id: 'high',
+        label: tr.quickSwap.mountPresetHigh,
+        cm: Math.min(maxWallElevationCm, 205),
+      },
+    ],
+    [
+      maxWallElevationCm,
+      tr.quickSwap.mountPresetEye,
+      tr.quickSwap.mountPresetHigh,
+      tr.quickSwap.mountPresetLow,
+    ],
+  );
+
+  const handleSelectWallSide = (side: WallSide) => {
+    if (item.locked || side === activeWallSide) return;
+    const ok = updateItem(item.id, { wallSide: side });
+    if (!ok) {
+      showToast(tr.tileGrid.wallBlockedOpening, 'error');
+    }
+  };
+
+  const handleCommitWallElevation = (nextElev: number) => {
+    if (item.locked) return false;
+    const clamped = Math.min(
+      maxWallElevationCm,
+      Math.max(WALL_MOUNT_MIN_ELEVATION_CM, nextElev),
+    );
+    const ok = updateItem(item.id, { elevationCm: clamped });
+    if (!ok) {
+      showToast(tr.tileGrid.wallBlockedOpening, 'error');
+    }
+    return ok;
+  };
+
   const isOnSurface =
-    Boolean(item.supportItemId) || (item.elevationCm ?? 0) > 0;
+    !isWallItem &&
+    (Boolean(item.supportItemId) || (item.elevationCm ?? 0) > 0);
   const elevationCm = Math.round(item.elevationCm ?? 0);
 
   const supportItem = useMemo(
     () =>
-      item.supportItemId
+      !isWallItem && item.supportItemId
         ? activeVariant.items.find((other) => other.id === item.supportItemId) ??
           null
         : null,
-    [activeVariant.items, item.supportItemId],
+    [activeVariant.items, isWallItem, item.supportItemId],
   );
 
   const supportingSurfaceAtCurrent = useMemo(() => {
-    if (item.nonBlocking) return null;
+    if (isWallItem || item.nonBlocking) return null;
     const aabb = getItemAabb(item);
     return findSupportingSurfaceAt({
       item,
@@ -271,10 +335,10 @@ function ItemQuickSwap({
       minYCm: aabb.minY,
       otherItems: activeVariant.items,
     });
-  }, [activeVariant.items, item]);
+  }, [activeVariant.items, isWallItem, item]);
 
   const underTable = useMemo(() => {
-    if (isOnSurface || item.nonBlocking) return null;
+    if (isWallItem || isOnSurface || item.nonBlocking) return null;
     const itemCorners = getItemCorners(item);
     return (
       activeVariant.items.find(
@@ -284,16 +348,18 @@ function ItemQuickSwap({
           polygonsIntersect(itemCorners, getItemCorners(other), 0.5),
       ) ?? null
     );
-  }, [activeVariant.items, isOnSurface, item]);
+  }, [activeVariant.items, isOnSurface, isWallItem, item]);
 
   const canToggleSurfaceMode =
-    isOnSurface ||
-    (placementZone !== 'floor' && Boolean(supportingSurfaceAtCurrent));
+    !isWallItem &&
+    (isOnSurface ||
+      (placementZone !== 'floor' && Boolean(supportingSurfaceAtCurrent)));
   const showPlacementLayerSection =
-    Boolean(item.supportItemId) ||
-    isOnSurface ||
-    Boolean(underTable) ||
-    canToggleSurfaceMode;
+    !isWallItem &&
+    (Boolean(item.supportItemId) ||
+      isOnSurface ||
+      Boolean(underTable) ||
+      canToggleSurfaceMode);
 
   const handleSetSurfaceMode = (mode: 'surface' | 'floor') => {
     if (item.locked) return;
@@ -620,6 +686,85 @@ function ItemQuickSwap({
           </div>
         </section>
 
+        {/* Wall-Mounted Controls: Mounted Wall & Height from floor */}
+        {isWallItem && (
+          <section className="space-y-3 border-t border-border-subtle pt-3.5">
+            <div className="space-y-1.5">
+              <h3 className="text-[0.8125rem] font-semibold text-muted">
+                {tr.quickSwap.wallMountLabel}
+              </h3>
+              <div
+                role="radiogroup"
+                aria-label={tr.quickSwap.wallMountLabel}
+                className="grid grid-cols-2 gap-1 rounded-[var(--radius-control)] border border-border-subtle bg-surface p-1"
+              >
+                {wallSegments.map((seg) => {
+                  const selected = activeWallSide === seg.side;
+                  return (
+                    <button
+                      key={seg.side}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      disabled={Boolean(item.locked)}
+                      onClick={() => handleSelectWallSide(seg.side)}
+                      className={`ui-press flex min-h-[44px] items-center justify-center rounded-[var(--radius-inner)] px-2 py-1.5 text-center text-[0.8125rem] font-medium leading-snug transition-[background-color,color] ui-ease disabled:cursor-not-allowed disabled:opacity-45 lg:min-h-[34px] ${
+                        selected
+                          ? 'bg-panel text-accent shadow-[var(--shadow-sm)]'
+                          : 'text-muted hover:text-ink'
+                      }`}
+                    >
+                      <span className="truncate">
+                        {tr.inspector.wallNames[seg.side]}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <DraftLengthInput
+                id="quickswap-wall-elevation"
+                label={tr.quickSwap.mountHeightLabel}
+                valueCm={currentWallElevationCm}
+                unit={unit}
+                minCm={WALL_MOUNT_MIN_ELEVATION_CM}
+                maxCm={maxWallElevationCm}
+                stepCm={BASE_GRID_CM}
+                disabled={Boolean(item.locked)}
+                onCommitCm={handleCommitWallElevation}
+              />
+              <div className="grid grid-cols-3 gap-1">
+                {wallHeightPresets.map((preset) => {
+                  const active = Math.abs(currentWallElevationCm - preset.cm) < 1;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      disabled={Boolean(item.locked)}
+                      onClick={() => handleCommitWallElevation(preset.cm)}
+                      title={formatLength(preset.cm, unit)}
+                      className={`ui-press flex min-h-[44px] flex-col items-center justify-center rounded-[var(--radius-inner)] border px-1.5 py-1 text-center transition-[background-color,color,border-color] ui-ease disabled:cursor-not-allowed disabled:opacity-45 lg:min-h-[34px] ${
+                        active
+                          ? 'border-accent bg-accent-soft text-accent'
+                          : 'border-border-subtle bg-surface text-ink hover:bg-surface-hover'
+                      }`}
+                    >
+                      <span className="w-full truncate text-[0.8125rem] font-medium leading-tight">
+                        {preset.label}
+                      </span>
+                      <span className="font-mono text-[0.8125rem] leading-tight tabular-nums text-muted">
+                        {formatLength(preset.cm, unit)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+        )}
+
         {/* Placement Layer (surface / under-table / floor) */}
         {showPlacementLayerSection && (
           <section className="space-y-2 border-t border-border-subtle pt-3.5">
@@ -684,15 +829,17 @@ function ItemQuickSwap({
 
         {/* Quick Action Row */}
         <section className="grid grid-cols-2 gap-1.5 border-t border-border-subtle pt-3.5">
-          <button
-            type="button"
-            disabled={Boolean(item.locked)}
-            onClick={handleRotate90}
-            className="ui-press inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-2.5 text-[0.8125rem] font-medium text-ink hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-45 lg:min-h-0 lg:h-9"
-          >
-            <RotateCw className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{tr.quickSwap.rotate90}</span>
-          </button>
+          {!isWallItem && (
+            <button
+              type="button"
+              disabled={Boolean(item.locked)}
+              onClick={handleRotate90}
+              className="ui-press inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-2.5 text-[0.8125rem] font-medium text-ink hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-45 lg:min-h-0 lg:h-9"
+            >
+              <RotateCw className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{tr.quickSwap.rotate90}</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -726,7 +873,9 @@ function ItemQuickSwap({
           <button
             type="button"
             onClick={handleDelete}
-            className="ui-press inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-2.5 text-[0.8125rem] font-medium text-status-error-text hover:border-status-error hover:bg-status-error-soft lg:min-h-0 lg:h-9"
+            className={`ui-press inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-2.5 text-[0.8125rem] font-medium text-status-error-text hover:border-status-error hover:bg-status-error-soft lg:min-h-0 lg:h-9 ${
+              isWallItem ? 'col-span-2' : ''
+            }`}
           >
             <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{tr.quickSwap.delete}</span>
@@ -776,7 +925,12 @@ function ItemQuickSwap({
                     onCommitCm={(nextCm) => {
                       const ok = updateItem(item.id, { width: nextCm });
                       if (!ok) {
-                        showToast(tr.tileGrid.placeNoSpace, 'error');
+                        showToast(
+                          isWallItem
+                            ? tr.tileGrid.wallBlockedOpening
+                            : tr.tileGrid.placeNoSpace,
+                          'error',
+                        );
                       }
                       return ok;
                     }}
@@ -786,14 +940,23 @@ function ItemQuickSwap({
                     label={tr.inspector.depthLabel}
                     valueCm={item.depth}
                     unit={unit}
-                    minCm={minFootprintDimCm}
+                    minCm={
+                      isWallItem
+                        ? (currentPreset?.minDepth ?? 4)
+                        : minFootprintDimCm
+                    }
                     maxCm={MAX_FURNITURE_DIM_CM}
-                    stepCm={BASE_GRID_CM}
+                    stepCm={isWallItem ? 1 : BASE_GRID_CM}
                     disabled={Boolean(item.locked)}
                     onCommitCm={(nextCm) => {
                       const ok = updateItem(item.id, { depth: nextCm });
                       if (!ok) {
-                        showToast(tr.tileGrid.placeNoSpace, 'error');
+                        showToast(
+                          isWallItem
+                            ? tr.tileGrid.wallBlockedOpening
+                            : tr.tileGrid.placeNoSpace,
+                          'error',
+                        );
                       }
                       return ok;
                     }}
@@ -806,44 +969,50 @@ function ItemQuickSwap({
                     minCm={MIN_ITEM_HEIGHT_CM}
                     maxCm={MAX_ITEM_HEIGHT_CM}
                     disabled={Boolean(item.locked)}
-                    onCommitCm={(nextCm) =>
-                      updateItem(item.id, { height: nextCm })
-                    }
+                    onCommitCm={(nextCm) => {
+                      const ok = updateItem(item.id, { height: nextCm });
+                      if (!ok && isWallItem) {
+                        showToast(tr.tileGrid.wallBlockedOpening, 'error');
+                      }
+                      return ok;
+                    }}
                   />
                 </div>
 
-                {/* 4-Way Quarter-Turn Rotation Control */}
-                <div>
-                  <span className="mb-1 block text-[0.8125rem] font-medium text-muted">
-                    {tr.inspector.rotationLabel}
-                  </span>
-                  <div
-                    role="radiogroup"
-                    aria-label={tr.inspector.rotationLabel}
-                    className="grid grid-cols-4 gap-0.5 rounded-[var(--radius-control)] border border-border-subtle bg-surface p-0.5"
-                  >
-                    {QUARTER_ROTATIONS.map((deg) => {
-                      const active = currentQuarterRotation === deg;
-                      return (
-                        <button
-                          key={deg}
-                          type="button"
-                          role="radio"
-                          aria-checked={active}
-                          disabled={Boolean(item.locked)}
-                          onClick={() => handleSetQuarterRotation(deg)}
-                          className={`ui-press flex min-h-[44px] items-center justify-center rounded-[var(--radius-inner)] font-mono text-[0.8125rem] font-medium tabular-nums transition-[background-color,color] ui-ease disabled:cursor-not-allowed disabled:opacity-45 lg:min-h-0 lg:h-8 ${
-                            active
-                              ? 'bg-panel text-accent shadow-[var(--shadow-sm)]'
-                              : 'text-muted hover:text-ink'
-                          }`}
-                        >
-                          {deg}°
-                        </button>
-                      );
-                    })}
+                {/* 4-Way Quarter-Turn Rotation Control (floor/surface items only) */}
+                {!isWallItem && (
+                  <div>
+                    <span className="mb-1 block text-[0.8125rem] font-medium text-muted">
+                      {tr.inspector.rotationLabel}
+                    </span>
+                    <div
+                      role="radiogroup"
+                      aria-label={tr.inspector.rotationLabel}
+                      className="grid grid-cols-4 gap-0.5 rounded-[var(--radius-control)] border border-border-subtle bg-surface p-0.5"
+                    >
+                      {QUARTER_ROTATIONS.map((deg) => {
+                        const active = currentQuarterRotation === deg;
+                        return (
+                          <button
+                            key={deg}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            disabled={Boolean(item.locked)}
+                            onClick={() => handleSetQuarterRotation(deg)}
+                            className={`ui-press flex min-h-[44px] items-center justify-center rounded-[var(--radius-inner)] font-mono text-[0.8125rem] font-medium tabular-nums transition-[background-color,color] ui-ease disabled:cursor-not-allowed disabled:opacity-45 lg:min-h-0 lg:h-8 ${
+                              active
+                                ? 'bg-panel text-accent shadow-[var(--shadow-sm)]'
+                                : 'text-muted hover:text-ink'
+                            }`}
+                          >
+                            {deg}°
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
+                )}
 
                 <DraftLengthInput
                   id="quickswap-item-clearance"

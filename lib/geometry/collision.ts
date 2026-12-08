@@ -20,6 +20,7 @@ import type {
   SpatialIssue,
   WorkspaceMode,
 } from './types';
+import { DOOR_OPENING_HEIGHT_CM, isWallMountedItem } from './wallItems';
 
 const OUT_OF_BOUNDS_TOLERANCE_CM = 0.5;
 const ITEM_OVERLAP_TOLERANCE_CM = 0.5;
@@ -270,12 +271,14 @@ export function analyzeSpatialIssues(
   }
 
   const blockingItems: PlacedItem[] = items.filter((item) => !item.nonBlocking);
-  const isTabletopItem = (item: PlacedItem): boolean =>
-    (item.elevationCm ?? 0) > 0 || getItemPlacementZone(item) === 'surface';
+  const isTabletopOrWallItem = (item: PlacedItem): boolean =>
+    (item.elevationCm ?? 0) > 0 ||
+    getItemPlacementZone(item) === 'surface' ||
+    isWallMountedItem(item);
 
   const tuckedUnderTableIds = new Set<string>();
   for (const item of blockingItems) {
-    if (isTabletopItem(item)) continue;
+    if (isTabletopOrWallItem(item)) continue;
     const itemCorners = cornersById.get(item.id);
     if (!itemCorners) continue;
     const itemHeight = getItemHeightCm(item);
@@ -324,6 +327,9 @@ export function analyzeSpatialIssues(
 
     const swingPoly = geo.doorArc.swingPolygon;
     for (const item of blockingItems) {
+      if (isWallMountedItem(item) && (item.elevationCm ?? 0) >= DOOR_OPENING_HEIGHT_CM) {
+        continue;
+      }
       const corners = cornersById.get(item.id);
       if (!corners) continue;
 
@@ -341,7 +347,7 @@ export function analyzeSpatialIssues(
 
   // 4. CLEARANCE_BLOCKED (blocking item clearance obstructed by wall or another blocking item > 1 cm).
   for (const item of blockingItems) {
-    if (isTabletopItem(item)) continue;
+    if (isTabletopOrWallItem(item)) continue;
     const itemCorners = cornersById.get(item.id);
     if (!itemCorners) continue;
     const clearancePolys = getItemClearancePolygons(item);
@@ -359,7 +365,7 @@ export function analyzeSpatialIssues(
 
       for (const other of blockingItems) {
         if (other.id === item.id) continue;
-        if (isTabletopItem(other)) continue;
+        if (isTabletopOrWallItem(other)) continue;
         const otherCorners = cornersById.get(other.id);
         if (!otherCorners) continue;
 
@@ -388,7 +394,7 @@ export function analyzeSpatialIssues(
   // 5. NARROW_WALKWAY (room mode ONLY, strict gap in [5, 60) cm).
   if (mode === 'room') {
     const walkwayItems = blockingItems.filter(
-      (item) => !isTabletopItem(item) && !tuckedUnderTableIds.has(item.id),
+      (item) => !isTabletopOrWallItem(item) && !tuckedUnderTableIds.has(item.id),
     );
 
     // 5a. Item-to-item walkway gaps.

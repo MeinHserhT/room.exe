@@ -962,6 +962,368 @@ describe('useLayoutStore', () => {
     assert.equal(useLayoutStore.getState().setItemSurfaceMode(openItemId, 'surface'), false);
     assert.equal(useLayoutStore.getState().past.length, pastBeforeFail);
   });
+
+  it('validates wall-mounted updateItem wallSide/elevationCm with undo/redo, preserves slim depths, and blocks door/window overlaps & rotateItem', () => {
+    // 350x425 default room with a window on top wall (offset 200..320, y=85..210)
+    // and a door on right wall (offset 120..210, y=0..210).
+    useLayoutStore.getState().addOpening({
+      kind: 'window',
+      wall: 'top',
+      offset: 200,
+      width: 120,
+    });
+    useLayoutStore.getState().addOpening({
+      kind: 'door',
+      wall: 'right',
+      offset: 120,
+      width: 90,
+      swing: 'in-left',
+    });
+
+    const artId = useLayoutStore.getState().addItem(
+      createBaseItem({
+        presetId: 'wall-art',
+        category: 'wall',
+        label: 'Framed Art',
+        x: 50,
+        y: 0,
+        width: 90,
+        depth: 4,
+        height: 60,
+        rotation: 0,
+        elevationCm: 135,
+        placementZone: 'wall',
+        wallSide: 'top',
+      }),
+    );
+
+    const added = getActiveVariant(useLayoutStore.getState()).items.find((i) => i.id === artId)!;
+    assert.equal(added.depth, 4);
+    assert.equal(added.wallSide, 'top');
+    assert.equal(added.elevationCm, 135);
+
+    // Manual rotateItem is refused for wall-mounted items with zero history push
+    const pastBeforeRotate = useLayoutStore.getState().past.length;
+    assert.equal(useLayoutStore.getState().rotateItem(artId, 90), false);
+    assert.equal(useLayoutStore.getState().past.length, pastBeforeRotate);
+
+    // Slim wall depth resize stays slim (5 cm step, not forced to 20 cm)
+    assert.equal(useLayoutStore.getState().updateItem(artId, { depth: 5 }), true);
+    let art = getActiveVariant(useLayoutStore.getState()).items.find((i) => i.id === artId)!;
+    assert.equal(art.depth, 5);
+
+    // Raising elevationCm within valid ceiling bounds succeeds and supports undo/redo
+    const pastBeforeElev = useLayoutStore.getState().past.length;
+    assert.equal(useLayoutStore.getState().updateItem(artId, { elevationCm: 165 }), true);
+    assert.equal(useLayoutStore.getState().past.length, pastBeforeElev + 1);
+    art = getActiveVariant(useLayoutStore.getState()).items.find((i) => i.id === artId)!;
+    assert.equal(art.elevationCm, 165);
+
+    // Switching wallSide to 'left' centers on left wall with inward rotation 270
+    assert.equal(useLayoutStore.getState().updateItem(artId, { wallSide: 'left' }), true);
+    art = getActiveVariant(useLayoutStore.getState()).items.find((i) => i.id === artId)!;
+    assert.equal(art.wallSide, 'left');
+    assert.equal(art.rotation, 270);
+    assert.equal(getItemAabb(art).minX, 0);
+
+    // Undo restores back to 'top' wall at elevation 165, redo moves back to 'left'
+    useLayoutStore.getState().undo();
+    art = getActiveVariant(useLayoutStore.getState()).items.find((i) => i.id === artId)!;
+    assert.equal(art.wallSide, 'top');
+    assert.equal(art.rotation, 0);
+    assert.equal(art.elevationCm, 165);
+
+    useLayoutStore.getState().redo();
+    art = getActiveVariant(useLayoutStore.getState()).items.find((i) => i.id === artId)!;
+    assert.equal(art.wallSide, 'left');
+    assert.equal(art.rotation, 270);
+
+    // Moving to 'right' wall where center overlaps the door still succeeds by finding clear space on 'right'
+    assert.equal(useLayoutStore.getState().updateItem(artId, { wallSide: 'right' }), true);
+    art = getActiveVariant(useLayoutStore.getState()).items.find((i) => i.id === artId)!;
+    assert.equal(art.wallSide, 'right');
+    assert.equal(art.rotation, 90);
+    assert.equal(getItemAabb(art).maxX, 350);
+
+    // Rejects sliding directly into the door on right wall with zero history push
+    const pastBeforeBlocked = useLayoutStore.getState().past.length;
+    assert.equal(useLayoutStore.getState().updateItem(artId, { y: 120 }), false);
+    assert.equal(useLayoutStore.getState().past.length, pastBeforeBlocked);
+
+    // Rejects switching to a wall completely covered by a window
+    useLayoutStore.getState().addOpening({
+      kind: 'window',
+      wall: 'bottom',
+      offset: 0,
+      width: 350,
+    });
+    const pastBeforeWindowBlock = useLayoutStore.getState().past.length;
+    assert.equal(useLayoutStore.getState().updateItem(artId, { wallSide: 'bottom' }), false);
+    assert.equal(useLayoutStore.getState().past.length, pastBeforeWindowBlock);
+    assert.equal(
+      getActiveVariant(useLayoutStore.getState()).items.find((i) => i.id === artId)?.wallSide,
+      'right',
+    );
+  });
+
+  it('nudges wall-mounted items horizontally along their wall (dx) and vertically in elevation (dy < 0 raises, dy > 0 lowers)', () => {
+    // Window on top wall at offset 180..300 (height 85..210)
+    useLayoutStore.getState().addOpening({
+      kind: 'window',
+      wall: 'top',
+      offset: 180,
+      width: 120,
+    });
+
+    const tvId = useLayoutStore.getState().addItem(
+      createBaseItem({
+        presetId: 'wall-tv',
+        category: 'wall',
+        label: 'Wall TV',
+        x: 40,
+        y: 0,
+        width: 110,
+        depth: 10,
+        height: 65,
+        rotation: 0,
+        elevationCm: 105,
+        placementZone: 'wall',
+        wallSide: 'top',
+      }),
+    );
+
+    // dx > 0 slides right along top wall by 10 cm
+    assert.equal(useLayoutStore.getState().nudgeItem(tvId, 10, 0), true);
+    let tv = getActiveVariant(useLayoutStore.getState()).items.find((i) => i.id === tvId)!;
+    assert.equal(tv.x, 50);
+    assert.equal(tv.y, 0);
+    assert.equal(tv.elevationCm, 105);
+
+    // dy < 0 (ArrowUp) raises elevationCm
+    assert.equal(useLayoutStore.getState().nudgeItem(tvId, 0, -15), true);
+    tv = getActiveVariant(useLayoutStore.getState()).items.find((i) => i.id === tvId)!;
+    assert.equal(tv.elevationCm, 120);
+
+    // dy > 0 (ArrowDown) lowers elevationCm
+    assert.equal(useLayoutStore.getState().nudgeItem(tvId, 0, 20), true);
+    tv = getActiveVariant(useLayoutStore.getState()).items.find((i) => i.id === tvId)!;
+    assert.equal(tv.elevationCm, 100);
+
+    // Sliding right into the window (offset 50 + 50 = 100 -> 100..210 overlaps 180..300) is blocked
+    const pastBeforeBlocked = useLayoutStore.getState().past.length;
+    assert.equal(useLayoutStore.getState().nudgeItem(tvId, 50, 0), false);
+    assert.equal(useLayoutStore.getState().past.length, pastBeforeBlocked);
+    tv = getActiveVariant(useLayoutStore.getState()).items.find((i) => i.id === tvId)!;
+    assert.equal(tv.x, 50);
+
+    // Sliding past the left end when already at offset 0 returns false (unchanged)
+    assert.equal(useLayoutStore.getState().nudgeItem(tvId, -50, 0), true);
+    tv = getActiveVariant(useLayoutStore.getState()).items.find((i) => i.id === tvId)!;
+    assert.equal(tv.x, 0);
+
+    const pastAtEdge = useLayoutStore.getState().past.length;
+    assert.equal(useLayoutStore.getState().nudgeItem(tvId, -10, 0), false);
+    assert.equal(useLayoutStore.getState().past.length, pastAtEdge);
+  });
+
+  it('reconciles wall-mounted items in updateBoundary when shrinking or switching between rect and L-shape', () => {
+    // Place wall art near far right of top wall (offset 230..330) and clock on right wall (offset 250..290)
+    const artId = useLayoutStore.getState().addItem(
+      createBaseItem({
+        presetId: 'wall-art',
+        category: 'wall',
+        label: 'Wall Art',
+        x: 230,
+        y: 0,
+        width: 100,
+        depth: 5,
+        height: 50,
+        rotation: 0,
+        elevationCm: 135,
+        placementZone: 'wall',
+        wallSide: 'top',
+      }),
+    );
+
+    // Shrink room from 350x425 to 250x250 -> art on top wall clamps cleanly to x=150 (150..250)
+    useLayoutStore.getState().updateBoundary({ type: 'rect', width: 250, height: 250 });
+    let art = getActiveVariant(useLayoutStore.getState()).items.find((i) => i.id === artId)!;
+    assert.equal(art.wallSide, 'top');
+    assert.equal(art.x, 150);
+    assert.equal(art.y, 0);
+    assert.equal(art.rotation, 0);
+
+    // Switch to L-shape with top-right cutout (width 300, height 300, cutWidth 150, cutHeight 150)
+    // Top wall is now length 150 (0..150), so 100cm art clamps to offset 50 (50..150)
+    useLayoutStore.getState().updateBoundary({
+      type: 'l-shape',
+      width: 300,
+      height: 300,
+      cutWidth: 150,
+      cutHeight: 150,
+      cutCorner: 'tr',
+    });
+    art = getActiveVariant(useLayoutStore.getState()).items.find((i) => i.id === artId)!;
+    assert.equal(art.wallSide, 'top');
+    assert.ok(art.x >= 0 && art.x + art.width <= 150);
+    assert.equal(art.y, 0);
+
+    // Move art onto the inner-v wall, then switch back to rect -> must relocate onto a valid outer wall
+    assert.equal(useLayoutStore.getState().updateItem(artId, { wallSide: 'inner-v' }), true);
+    art = getActiveVariant(useLayoutStore.getState()).items.find((i) => i.id === artId)!;
+    assert.equal(art.wallSide, 'inner-v');
+
+    useLayoutStore.getState().updateBoundary({ type: 'rect', width: 300, height: 300 });
+    art = getActiveVariant(useLayoutStore.getState()).items.find((i) => i.id === artId)!;
+    assert.notEqual(art.wallSide, 'inner-v');
+    assert.notEqual(art.wallSide, 'inner-h');
+    assert.ok(
+      art.wallSide === 'top' ||
+        art.wallSide === 'left' ||
+        art.wallSide === 'right' ||
+        art.wallSide === 'bottom',
+    );
+  });
+
+  it('duplicates wall-mounted items onto free wall space preferring source wallSide and preserving elevationCm', () => {
+    const shelfId = useLayoutStore.getState().addItem(
+      createBaseItem({
+        presetId: 'wall-shelf',
+        category: 'wall',
+        label: 'Floating Shelf',
+        x: 120,
+        y: 0,
+        width: 100,
+        depth: 20,
+        height: 20,
+        rotation: 0,
+        elevationCm: 155,
+        placementZone: 'wall',
+        wallSide: 'top',
+      }),
+    );
+
+    const dupId = useLayoutStore.getState().duplicateItem(shelfId);
+    assert.ok(dupId !== null && dupId !== shelfId);
+
+    const items = getActiveVariant(useLayoutStore.getState()).items;
+    const orig = items.find((i) => i.id === shelfId)!;
+    const dup = items.find((i) => i.id === dupId)!;
+    assert.equal(dup.wallSide, 'top');
+    assert.equal(dup.elevationCm, 155);
+    assert.equal(dup.rotation, 0);
+    assert.equal(dup.locked, false);
+    // Must not overlap original on top wall
+    const origAabb = getItemAabb(orig);
+    const dupAabb = getItemAabb(dup);
+    assert.ok(dupAabb.maxX <= origAabb.minX + 0.5 || dupAabb.minX >= origAabb.maxX - 0.5);
+
+    // When a wall item is wider than every wall in a tiny room, duplicateItem returns null
+    useLayoutStore.getState().updateBoundary({ type: 'rect', width: 80, height: 80 });
+    const pastBeforeFail = useLayoutStore.getState().past.length;
+    assert.equal(useLayoutStore.getState().duplicateItem(shelfId), null);
+    assert.equal(useLayoutStore.getState().past.length, pastBeforeFail);
+  });
+
+  it('preserves 1 cm wall depths in updateItem and swaps wall presets via wall placement (clamping ceiling height & clearing floor furniture)', () => {
+    // Place a low bed flush against the top wall (height 50 cm)
+    useLayoutStore.getState().addItem(
+      createBaseItem({
+        presetId: 'bed-160',
+        category: 'sleep',
+        label: 'Bed',
+        x: 75,
+        y: 0,
+        width: 150,
+        depth: 200,
+        height: 50,
+        rotation: 0,
+      }),
+    );
+
+    // Mount an AC unit high on the top wall above the bed at 205 cm elevation
+    const acId = useLayoutStore.getState().addItem(
+      createBaseItem({
+        presetId: 'wall-ac',
+        category: 'wall',
+        label: 'Wall AC',
+        x: 100,
+        y: 0,
+        width: 90,
+        depth: 22,
+        height: 30,
+        rotation: 0,
+        elevationCm: 205,
+        placementZone: 'wall',
+        wallSide: 'top',
+      }),
+    );
+
+    // 1 cm wall depths (4, 6, 8) are preserved without snapping to 5 cm multiples; < 4 clamps to 4
+    assert.equal(useLayoutStore.getState().updateItem(acId, { depth: 4 }), true);
+    assert.equal(
+      getActiveVariant(useLayoutStore.getState()).items.find((i) => i.id === acId)?.depth,
+      4,
+    );
+    assert.equal(useLayoutStore.getState().updateItem(acId, { depth: 6 }), true);
+    assert.equal(
+      getActiveVariant(useLayoutStore.getState()).items.find((i) => i.id === acId)?.depth,
+      6,
+    );
+    assert.equal(useLayoutStore.getState().updateItem(acId, { depth: 2 }), true);
+    assert.equal(
+      getActiveVariant(useLayoutStore.getState()).items.find((i) => i.id === acId)?.depth,
+      4,
+    );
+
+    // Swap wall-ac (at 205 cm) -> wall-tv (height 65 cm, depth 8 cm):
+    // must stay flush on top wall above the bed, clamp elevationCm to 185 cm (185 + 65 <= 250),
+    // and preserve 8 cm depth.
+    const tvPreset: CatalogPreset = {
+      id: 'wall-tv',
+      mode: 'room',
+      category: 'wall',
+      name: { vi: 'TV treo tường', en: 'Wall TV' },
+      defaultWidth: 110,
+      defaultDepth: 8,
+      defaultHeight: 65,
+      defaultElevationCm: 105,
+      minWidth: 80,
+      minDepth: 4,
+      defaultColor: '#1E293B',
+      svgKind: 'wall-tv',
+      placementZone: 'wall',
+      styleVariants: [
+        { id: 'slim-cinema', name: { vi: 'Mỏng điện ảnh', en: 'Slim Cinema' } },
+      ],
+    };
+
+    const pastBeforeSwap = useLayoutStore.getState().past.length;
+    assert.equal(useLayoutStore.getState().swapItemPreset(acId, tvPreset, 'en'), true);
+    assert.equal(useLayoutStore.getState().past.length, pastBeforeSwap + 1);
+
+    const swapped = getActiveVariant(useLayoutStore.getState()).items.find(
+      (i) => i.id === acId,
+    )!;
+    assert.equal(swapped.presetId, 'wall-tv');
+    assert.equal(swapped.wallSide, 'top');
+    assert.equal(swapped.rotation, 0);
+    assert.equal(swapped.y, 0);
+    assert.equal(swapped.width, 110);
+    assert.equal(swapped.depth, 8);
+    assert.equal(swapped.height, 65);
+    assert.equal(swapped.elevationCm, 185);
+    assert.equal(swapped.styleVariant, 'slim-cinema');
+
+    // Undo restores the original wall-ac in 1 step
+    useLayoutStore.getState().undo();
+    const restored = getActiveVariant(useLayoutStore.getState()).items.find(
+      (i) => i.id === acId,
+    )!;
+    assert.equal(restored.presetId, 'wall-ac');
+    assert.equal(restored.elevationCm, 205);
+    assert.equal(restored.wallSide, 'top');
+  });
 });
 
 describe('useUiStore 3D stage state', () => {

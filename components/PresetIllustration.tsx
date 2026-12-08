@@ -866,6 +866,137 @@ function renderPresetArtwork(svgKind: string, fill: string) {
         </>
       );
 
+    case 'wall-art':
+      return (
+        <>
+          {/* Soft wall drop shadow */}
+          <rect x="13" y="13.5" width="40" height="30" rx="2.5" fill={INK} fillOpacity="0.1" stroke="none" />
+          {/* Hanging cord & nail */}
+          <path d="M24 11.5L32 7l8 4.5" strokeOpacity="0.65" />
+          <circle cx="32" cy="7" r="1.2" fill={INK} stroke="none" />
+          {/* Outer wooden frame */}
+          <rect x="11" y="11" width="42" height="30" rx="2.5" fill={fill} />
+          {/* Cream mat */}
+          <rect x="14.5" y="14.5" width="35" height="23" rx="1.2" fill={CREAM} />
+          {/* Pastel sunset landscape art */}
+          <rect x="17" y="17" width="30" height="10" fill={GLASS_SKY} stroke="none" />
+          <rect x="17" y="24" width="30" height="6" fill="#F5B47C" stroke="none" />
+          <circle cx="38" cy="22.5" r="3" fill={GLOW_WARM} stroke="none" />
+          <path d="M17 35l9-7.5 6.5 4.5 5.5-3.5 9 6.5z" fill={LEAF_LIGHT} stroke="none" />
+          <rect x="17" y="17" width="30" height="18" rx="0.8" fill="none" />
+        </>
+      );
+
+    case 'wall-shelf':
+      return (
+        <>
+          {/* Soft wall drop shadow */}
+          <rect x="10" y="34.5" width="46" height="5.5" rx="2" fill={INK} fillOpacity="0.1" stroke="none" />
+          {/* Miniature colorful books on left */}
+          <rect x="13" y="18" width="5" height="14" rx="1" fill="#D2856D" />
+          <rect x="18" y="20" width="4.5" height="12" rx="1" fill="#6D82A8" />
+          <rect x="22.5" y="16.5" width="5" height="15.5" rx="1" fill={GLOW_WARM} />
+          <path d="M28.5 32l3-12 4 1-3 11z" fill={LEAF_LIGHT} />
+          {/* Tiny potted plant on right */}
+          <path d="M46 23c-3.5-2.5-4.5-6-2-7.5 2-1 3.5 2.5 2 7.5z" fill={LEAF_LIGHT} />
+          <path d="M46 23c3.5-2.5 4.5-6 2-7.5-2-1-3.5 2.5-2 7.5z" fill={LEAF_DEEP} />
+          <path d="M41.5 23h9l-1.2 9h-6.6z" fill="#D2856D" />
+          {/* Floating oak shelf ledge */}
+          <rect x="8" y="32" width="48" height="5.5" rx="1.8" fill={fill} />
+          {/* Subtle under-brackets */}
+          <path d="M15 37.5v4.5M49 37.5v4.5" strokeOpacity="0.55" />
+        </>
+      );
+
+    case 'wall-tv':
+      return (
+        <>
+          {/* Warm ambient wall glow */}
+          <rect x="8.5" y="10.5" width="47" height="31" rx="4.5" fill={GLOW_WARM} fillOpacity="0.45" stroke="none" />
+          {/* Ultra-slim dark TV bezel */}
+          <rect x="10" y="12" width="44" height="28" rx="2.5" fill={fill} />
+          {/* Anime sunset screen */}
+          <rect x="12.5" y="14.5" width="39" height="23" rx="1.2" fill="#4B5B82" stroke="none" />
+          <rect x="12.5" y="26.5" width="39" height="11" fill="#F5B47C" stroke="none" />
+          <circle cx="40" cy="24" r="3.6" fill={GLOW_WARM} stroke="none" />
+          <path d="M12.5 37.5l12-6.5 9 4 8-5 10 7.5z" fill="#2A314A" stroke="none" />
+          <rect x="12.5" y="14.5" width="39" height="23" rx="1.2" fill="none" />
+          {/* Tiny power LED dot */}
+          <circle cx="49.5" cy="38.6" r="0.9" fill={GLOW_WARM} stroke="none" />
+        </>
+      );
+
+    case 'wall-ac':
+      return (
+        <>
+          {/* Soft wall drop shadow */}
+          <rect x="10" y="14.5" width="46" height="20" rx="4" fill={INK} fillOpacity="0.1" stroke="none" />
+          {/* Split AC body */}
+          <rect x="8" y="12" width="48" height="20" rx="4" fill={fill} />
+          {/* Front fascia seam */}
+          <path d="M9.5 20.5h45" strokeOpacity="0.4" />
+          {/* Tiny power LED & display indicator */}
+          <circle cx="49.5" cy="16.5" r="1.2" fill="#4FE3A4" stroke="none" />
+          <path d="M41.5 16.5h4.5" stroke="#6D82A8" strokeWidth="1.5" />
+          {/* Dark lower air-vent louver slot */}
+          <rect x="12" y="25.5" width="40" height="4.2" rx="1.2" fill="#2A314A" />
+          <path d="M14 27.6h36" stroke={CREAM} strokeWidth="1.2" />
+          {/* Subtle cool airflow waves */}
+          <path d="M18 36c2 2.5 1 4.5-1 6M32 36c2 2.5 1 4.5-1 6M46 36c2 2.5 1 4.5-1 6" stroke={GLASS_SKY} strokeWidth="1.8" />
+        </>
+      );
+
+    case 'wall-clock':
+      return (
+        <>
+          {/* Soft wall drop shadow */}
+          <circle cx="33.5" cy="27.5" r="17" fill={INK} fillOpacity="0.1" stroke="none" />
+          {/* Round wooden clock rim */}
+          <circle cx="32" cy="26" r="17" fill={fill} />
+          {/* Cream clock face */}
+          <circle cx="32" cy="26" r="13.2" fill={CREAM} />
+          {/* 12 / 3 / 6 / 9 tick marks */}
+          <path d="M32 15.2v2.4M32 34.4v2.4M21.2 26h2.4M40.4 26h2.4" />
+          {/* Clock hands & center hub */}
+          <path d="M32 26l-5-4.5M32 26l6-6.5" />
+          <circle cx="32" cy="26" r="1.8" fill={WOOD_WARM} />
+        </>
+      );
+
+    case 'wall-pegboard':
+      return (
+        <>
+          {/* Soft wall drop shadow */}
+          <rect x="12" y="11.5" width="42" height="32" rx="3" fill={INK} fillOpacity="0.1" stroke="none" />
+          {/* Perforated pegboard panel */}
+          <rect x="10" y="9" width="44" height="32" rx="3" fill={fill} />
+          {/* Subtle peg holes */}
+          <g fill={INK} fillOpacity="0.35" stroke="none">
+            <circle cx="16" cy="15" r="1" />
+            <circle cx="24" cy="15" r="1" />
+            <circle cx="32" cy="15" r="1" />
+            <circle cx="40" cy="15" r="1" />
+            <circle cx="48" cy="15" r="1" />
+            <circle cx="16" cy="23" r="1" />
+            <circle cx="32" cy="23" r="1" />
+            <circle cx="48" cy="23" r="1" />
+            <circle cx="32" cy="31" r="1" />
+          </g>
+          {/* Pinned pastel sticky note */}
+          <rect x="14.5" y="13.5" width="11" height="10" rx="1" fill={GLOW_WARM} />
+          <path d="M18.5 13.5h3" stroke={WOOD_WARM} strokeWidth="2.2" />
+          {/* Hanging headphones on right */}
+          <path d="M38 25v-2a5 5 0 0 1 10 0v2" />
+          <rect x="36.2" y="24" width="3.2" height="5.5" rx="1.4" fill="#D2856D" />
+          <rect x="46.6" y="24" width="3.2" height="5.5" rx="1.4" fill="#D2856D" />
+          {/* Mini organizer cup on lower left */}
+          <rect x="15" y="29" width="10" height="8" rx="1.5" fill={WOOD_LIGHT} />
+          <path d="M18 29l-1-3.5M22 29l1-4" stroke="#6D82A8" />
+          {/* Mini shelf on lower right */}
+          <path d="M35 35.5h14" strokeWidth="2.2" />
+        </>
+      );
+
     case 'custom':
     default:
       return (

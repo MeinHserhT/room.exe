@@ -119,6 +119,8 @@ interface WallSegmentPlan {
   midWorld: [number, number];
   /** Local-to-world Y rotation so local +X runs start->end and local +Z points inward */
   rotationY: number;
+  /** True when local +X runs reversed (end->start) so local +Z points inward */
+  flipNormal: boolean;
   /** Thickness nudge to avoid z-fighting at concave L-shape inner corners */
   thicknessM: number;
   /** Curbs visible even when cut away (y: 0 -> CUTAWAY_HEIGHT_M) */
@@ -279,6 +281,7 @@ function buildWallSegmentPlan(
     originWorld,
     midWorld,
     rotationY: finalRotationY,
+    flipNormal,
     thicknessM,
     curbPieces,
     upperPieces,
@@ -838,6 +841,16 @@ export interface TileDragPreview {
   evaluation: VolumetricPlacementEvaluation;
 }
 
+export interface WallDragPreview {
+  itemId: string;
+  wallSide: WallSide;
+  offsetCm: number;
+  elevationCm: number;
+  widthCm: number;
+  heightCm: number;
+  valid: boolean;
+}
+
 interface BoundsCm {
   minX: number;
   maxX: number;
@@ -957,6 +970,8 @@ export interface AnimeRoomShellProps {
   issues: SpatialIssue[];
   snapGuides: SnapGuideLine[];
   tileDragPreview: TileDragPreview | null;
+  wallDragPreview?: WallDragPreview | null;
+  cutawayFactorRef?: RefObject<Record<string, number>>;
   cameraPreset: CameraPreset;
   onFloorClick: () => void;
   onOpeningPointerDown: (opening: WallOpening, e: ThreeEvent<PointerEvent>) => void;
@@ -980,6 +995,8 @@ export function AnimeRoomShell({
   issues,
   snapGuides,
   tileDragPreview,
+  wallDragPreview = null,
+  cutawayFactorRef,
   cameraPreset,
   onFloorClick,
   onOpeningPointerDown,
@@ -1104,7 +1121,8 @@ export function AnimeRoomShell({
   // Imperative refs for zero-re-render 60fps smart auto-cutaway walls
   const upperWallRefs = useRef<Record<string, THREE.Group | null>>({});
   const cornerUpperRefs = useRef<Record<string, THREE.Mesh | null>>({});
-  const cutawayFactorRef = useRef<Record<string, number>>({});
+  const internalCutawayFactorRef = useRef<Record<string, number>>({});
+  const activeCutawayFactorRef = cutawayFactorRef ?? internalCutawayFactorRef;
 
   useFrame(({ camera }, delta) => {
     const dt = Math.min(delta, 0.1);
@@ -1134,9 +1152,9 @@ export function AnimeRoomShell({
         }
       }
 
-      const prev = cutawayFactorRef.current[side] ?? target;
+      const prev = activeCutawayFactorRef.current[side] ?? target;
       const next = prev + (target - prev) * alpha;
-      cutawayFactorRef.current[side] = next;
+      activeCutawayFactorRef.current[side] = next;
 
       const group = upperWallRefs.current[side];
       if (group) {
@@ -1146,8 +1164,8 @@ export function AnimeRoomShell({
     }
 
     for (const pillar of cornerPillars) {
-      const fA = cutawayFactorRef.current[pillar.wallSideA] ?? 1;
-      const fB = cutawayFactorRef.current[pillar.wallSideB] ?? 1;
+      const fA = activeCutawayFactorRef.current[pillar.wallSideA] ?? 1;
+      const fB = activeCutawayFactorRef.current[pillar.wallSideB] ?? 1;
       const combined = Math.max(fA, fB);
       const mesh = cornerUpperRefs.current[pillar.key];
       if (mesh) {
@@ -1422,6 +1440,76 @@ export function AnimeRoomShell({
               />
             ))}
           </group>
+
+          {/* Live wall-mounted drag placement highlight flush on interior wall face */}
+          {wallDragPreview && wallDragPreview.wallSide === plan.segment.side && (() => {
+            const startM = wallDragPreview.offsetCm / CM_PER_UNIT;
+            const widthM = Math.max(0.02, wallDragPreview.widthCm / CM_PER_UNIT);
+            const heightM = Math.max(0.02, wallDragPreview.heightCm / CM_PER_UNIT);
+            const localStartM = plan.flipNormal
+              ? plan.lengthM - (startM + widthM)
+              : startM;
+            const localEndM = localStartM + widthM;
+            const yBottomM = wallDragPreview.elevationCm / CM_PER_UNIT;
+            const yTopM = yBottomM + heightM;
+            const cx = (localStartM + localEndM) / 2;
+            const cy = (yBottomM + yTopM) / 2;
+            const fillColor = wallDragPreview.valid
+              ? isNight
+                ? '#22C55E'
+                : '#16A34A'
+              : isNight
+                ? '#F43F5E'
+                : '#DC2626';
+            const borderColor = wallDragPreview.valid
+              ? isNight
+                ? '#4ADE80'
+                : '#15803D'
+              : isNight
+                ? '#FB7185'
+                : '#B91C1C';
+            const outlinePts: [number, number, number][] = [
+              [localStartM, yBottomM, 0.017],
+              [localEndM, yBottomM, 0.017],
+              [localEndM, yTopM, 0.017],
+              [localStartM, yTopM, 0.017],
+              [localStartM, yBottomM, 0.017],
+            ];
+            return (
+              <group name="wall-drag-preview">
+                <mesh
+                  position={[cx, cy, 0.015]}
+                  renderOrder={11}
+                  raycast={NOOP_RAYCAST}
+                >
+                  <planeGeometry args={[widthM, heightM]} />
+                  <meshBasicMaterial
+                    color={fillColor}
+                    transparent
+                    opacity={
+                      wallDragPreview.valid
+                        ? isNight
+                          ? 0.32
+                          : 0.26
+                        : isNight
+                          ? 0.36
+                          : 0.3
+                    }
+                    depthWrite={false}
+                  />
+                </mesh>
+                <Line
+                  points={outlinePts}
+                  color={borderColor}
+                  lineWidth={wallDragPreview.valid ? 2.2 : 2.5}
+                  transparent
+                  opacity={0.95}
+                  depthWrite={false}
+                  renderOrder={12}
+                />
+              </group>
+            );
+          })()}
         </group>
       ))}
 
