@@ -83,6 +83,7 @@ const VALID_PLACEMENT_ZONES = new Set<ItemPlacementZone>([
   'floor',
   'surface',
   'floor-or-surface',
+  'wall',
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -430,6 +431,16 @@ function validatePlacedItem(input: unknown): PlacedItem | null {
       return null;
     }
     item.placementZone = input.placementZone as ItemPlacementZone;
+  }
+
+  if (input.wallSide !== undefined) {
+    if (
+      typeof input.wallSide !== 'string' ||
+      !VALID_WALLS.has(input.wallSide as WallSide)
+    ) {
+      return null;
+    }
+    item.wallSide = input.wallSide as WallSide;
   }
 
   return item;

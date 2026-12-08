@@ -1,19 +1,22 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { type RefObject, useCallback, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import {
   BASE_GRID_CM,
   clampOpeningOffset,
   evaluateVolumetricPlacement,
+  evaluateWallPlacement,
   getItemEffectiveTileSize,
+  getItemHeightCm,
   getItemPlacementZone,
   getWallSegments,
   snapCoordToGridStep,
   type SnapGuideLine,
   type TileFootprint,
   type VolumetricPlacementEvaluation,
+  type WallPlacementEvaluation,
   type WallSegment,
 } from '@/lib/geometry';
 import type {
@@ -28,7 +31,10 @@ import { useUiStore } from '@/store/useUiStore';
 import {
   CM_PER_UNIT,
   createRoomCoordSystem,
+  WALL_HEIGHT_M,
+  type RoomCoordSystem,
   type TileDragPreview,
+  type WallDragPreview,
 } from './AnimeRoomShell';
 
 const FLOOR_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -58,6 +64,71 @@ export function intersectHorizontalPlane(
   }
   ELEVATED_PLANE.constant = -elevationM;
   return ray.intersectPlane(ELEVATED_PLANE, target);
+}
+
+/**
+ * Raycasts a Three.js world ray against all currently visible (non-cutaway)
+ * interior wall planes and returns the closest valid front-facing hit.
+ */
+export function raycastVisibleWall(
+  ray: THREE.Ray,
+  wallSegments: WallSegment[],
+  coord: RoomCoordSystem,
+  cutawayFactors: Record<string, number>,
+): {
+  segment: WallSegment;
+  offsetCm: number;
+  elevationCm: number;
+  distSq: number;
+} | null {
+  let bestHit: {
+    segment: WallSegment;
+    offsetCm: number;
+    elevationCm: number;
+    distSq: number;
+  } | null = null;
+
+  for (const seg of wallSegments) {
+    if ((cutawayFactors[seg.side] ?? 1) < 0.25) continue;
+    if (seg.length <= 0) continue;
+
+    const nx = seg.inwardNormal.x;
+    const nz = seg.inwardNormal.y;
+    const denom = ray.direction.x * nx + ray.direction.z * nz;
+    // Only accept front-facing hits (ray traveling into the interior wall face)
+    if (denom >= -1e-4) continue;
+
+    const [sx, sz] = coord.cmToWorld(seg.start.x, seg.start.y);
+    const t = ((sx - ray.origin.x) * nx + (sz - ray.origin.z) * nz) / denom;
+    if (t <= 0) continue;
+
+    const hitX = ray.origin.x + t * ray.direction.x;
+    const hitY = ray.origin.y + t * ray.direction.y;
+    const hitZ = ray.origin.z + t * ray.direction.z;
+    if (hitY < 0 || hitY > WALL_HEIGHT_M) continue;
+
+    const hitCm = coord.worldToCm(hitX, hitZ);
+    const tx = (seg.end.x - seg.start.x) / seg.length;
+    const ty = (seg.end.y - seg.start.y) / seg.length;
+    const offsetCm = (hitCm.x - seg.start.x) * tx + (hitCm.y - seg.start.y) * ty;
+    if (offsetCm < 0 || offsetCm > seg.length) continue;
+
+    const dx = hitX - ray.origin.x;
+    const dy = hitY - ray.origin.y;
+    const dz = hitZ - ray.origin.z;
+    const distSq = dx * dx + dy * dy + dz * dz;
+
+    if (!bestHit || distSq < bestHit.distSq) {
+      bestHit = {
+        segment: seg,
+        offsetCm,
+        elevationCm: hitY * CM_PER_UNIT,
+        distSq,
+      };
+    }
+  }
+
+  return bestHit;
 }
 
 /**
@@ -197,6 +268,16 @@ export type ActiveDrag3D =
       offsetMinYCm: number;
     }
   | {
+      kind: 'wall-item';
+      itemId: string;
+      originWallSide: WallSide;
+      originOffsetCm: number;
+      originElevationCm: number;
+      grabOffsetDeltaCm: number;
+      grabElevationDeltaCm: number;
+      initialEvaluation: WallPlacementEvaluation;
+    }
+  | {
       kind: 'opening';
       openingId: string;
       wall: WallSide;
@@ -208,8 +289,10 @@ export interface DragController3DProps {
   items: PlacedItem[];
   openings: WallOpening[];
   activeDrag: ActiveDrag3D | null;
+  cutawayFactorRef: RefObject<Record<string, number>>;
   onUpdateSnapGuides: (guides: SnapGuideLine[]) => void;
   onUpdateTilePreview: (preview: TileDragPreview | null) => void;
+  onUpdateWallPreview: (preview: WallDragPreview | null) => void;
   onEndDrag: () => void;
 }
 
@@ -218,8 +301,10 @@ export function DragController3D({
   items,
   openings,
   activeDrag,
+  cutawayFactorRef,
   onUpdateSnapGuides,
   onUpdateTilePreview,
+  onUpdateWallPreview,
   onEndDrag,
 }: DragController3DProps) {
   const { camera, gl } = useThree();
@@ -243,6 +328,7 @@ export function DragController3D({
 
   const finishedRef = useRef(false);
   const latestEvaluationRef = useRef<VolumetricPlacementEvaluation | null>(null);
+  const latestWallEvaluationRef = useRef<WallPlacementEvaluation | null>(null);
   const lastEvalKeyRef = useRef<string | null>(null);
   const lastPointerClientRef = useRef<{ x: number; y: number } | null>(null);
   const hasMovedTileRef = useRef(false);
@@ -263,12 +349,19 @@ export function DragController3D({
     lastPointerClientRef.current = null;
     if (activeDrag?.kind === 'item') {
       latestEvaluationRef.current = activeDrag.initialEvaluation;
+      latestWallEvaluationRef.current = null;
       const startMinX = activeDrag.originFootprint.col * activeDrag.originFootprint.cellCm;
       const startMinY = activeDrag.originFootprint.row * activeDrag.originFootprint.cellCm;
       lastEvalKeyRef.current = `${startMinX}:${startMinY}:init`;
       hasMovedTileRef.current = false;
+    } else if (activeDrag?.kind === 'wall-item') {
+      latestEvaluationRef.current = null;
+      latestWallEvaluationRef.current = activeDrag.initialEvaluation;
+      lastEvalKeyRef.current = `wall:${activeDrag.originWallSide}:${activeDrag.originOffsetCm}:${activeDrag.originElevationCm}:init`;
+      hasMovedTileRef.current = false;
     } else {
       latestEvaluationRef.current = null;
+      latestWallEvaluationRef.current = null;
       lastEvalKeyRef.current = null;
       hasMovedTileRef.current = false;
     }
@@ -300,23 +393,42 @@ export function DragController3D({
         } else {
           layout.commitInteraction();
         }
+      } else if (activeDrag?.kind === 'wall-item') {
+        const latestWallEval =
+          latestWallEvaluationRef.current ?? activeDrag.initialEvaluation;
+        if (latestWallEval && !latestWallEval.valid) {
+          layout.cancelInteraction();
+          if (hasMovedTileRef.current) {
+            const tr = getTranslations(ui.locale);
+            const blockedMessage = latestWallEval.blockedReasons.includes('opening-blocked')
+              ? tr.tileGrid.wallBlockedOpening
+              : latestWallEval.blockedReasons.includes('out-of-bounds')
+                ? tr.tileGrid.dropBlockedOutOfBounds
+                : tr.tileGrid.dropBlockedOccupied;
+            ui.showToast(blockedMessage, 'error');
+          }
+        } else {
+          layout.commitInteraction();
+        }
       } else {
         layout.commitInteraction();
       }
 
       latestEvaluationRef.current = null;
+      latestWallEvaluationRef.current = null;
       lastEvalKeyRef.current = null;
       lastPointerClientRef.current = null;
       hasMovedTileRef.current = false;
       onUpdateSnapGuides([]);
       onUpdateTilePreview(null);
+      onUpdateWallPreview(null);
       ui.setIsDragging3D(false);
       onEndDrag();
     },
-    [activeDrag, onUpdateSnapGuides, onUpdateTilePreview, onEndDrag]
+    [activeDrag, onUpdateSnapGuides, onUpdateTilePreview, onUpdateWallPreview, onEndDrag]
   );
 
-  // Raycast global pointermove directly onto horizontal drag plane so meshes never block dragging
+  // Raycast global pointermove directly onto drag planes so meshes never block dragging
   useEffect(() => {
     if (!activeDrag) return;
 
@@ -426,6 +538,74 @@ export function DragController3D({
         return;
       }
 
+      if (activeDrag.kind === 'wall-item') {
+        const item = currentItems.find((entry) => entry.id === activeDrag.itemId);
+        if (!item) return;
+
+        const wallHit = raycastVisibleWall(
+          raycaster.ray,
+          wallSegments,
+          coord,
+          cutawayFactorRef.current
+        );
+        if (!wallHit) return;
+
+        const itemHeightCm = getItemHeightCm(item);
+        const sameWall = wallHit.segment.side === activeDrag.originWallSide;
+        const targetOffsetCm = sameWall
+          ? wallHit.offsetCm + activeDrag.grabOffsetDeltaCm
+          : wallHit.offsetCm - item.width / 2;
+        const targetElevationCm = sameWall
+          ? wallHit.elevationCm + activeDrag.grabElevationDeltaCm
+          : wallHit.elevationCm - itemHeightCm / 2;
+
+        const snappedOffKey = Math.round(targetOffsetCm / BASE_GRID_CM) * BASE_GRID_CM;
+        const snappedElevKey = Math.round(targetElevationCm / BASE_GRID_CM) * BASE_GRID_CM;
+        const evalKey = `wall:${wallHit.segment.side}:${snappedOffKey}:${snappedElevKey}`;
+        if (lastEvalKeyRef.current === evalKey) {
+          return;
+        }
+        lastEvalKeyRef.current = evalKey;
+
+        const evaluation = evaluateWallPlacement({
+          item,
+          wallSide: wallHit.segment.side,
+          offsetCm: targetOffsetCm,
+          elevationCm: targetElevationCm,
+          boundary,
+          otherItems: currentItems,
+          openings: currentOpenings,
+        });
+
+        if (
+          evaluation.wallSide !== activeDrag.originWallSide ||
+          evaluation.offsetCm !== activeDrag.originOffsetCm ||
+          evaluation.elevationCm !== activeDrag.originElevationCm
+        ) {
+          hasMovedTileRef.current = true;
+        }
+
+        latestWallEvaluationRef.current = evaluation;
+
+        useLayoutStore.getState().previewUpdateItem(item.id, {
+          x: evaluation.itemX,
+          y: evaluation.itemY,
+          rotation: evaluation.rotation,
+          elevationCm: evaluation.elevationCm,
+          wallSide: evaluation.wallSide,
+        });
+        onUpdateWallPreview({
+          itemId: item.id,
+          wallSide: evaluation.wallSide,
+          offsetCm: evaluation.offsetCm,
+          elevationCm: evaluation.elevationCm,
+          widthCm: item.width,
+          heightCm: itemHeightCm,
+          valid: evaluation.valid,
+        });
+        return;
+      }
+
       const hit = intersectFloorPlane(raycaster.ray, hitPointRef.current);
       if (!hit) return;
       const hitCm = coord.worldToCm(hit.x, hit.z);
@@ -503,10 +683,12 @@ export function DragController3D({
     boundary,
     camera,
     coord,
+    cutawayFactorRef,
     finishDrag,
     gl,
     onUpdateSnapGuides,
     onUpdateTilePreview,
+    onUpdateWallPreview,
     wallSegments,
     wallXPositions,
     wallYPositions,

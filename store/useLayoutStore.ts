@@ -15,6 +15,7 @@ import type {
   RoomStyle,
   WallFinishId,
   WallOpening,
+  WallSide,
 } from '../lib/geometry/types';
 import {
   getItemAabb,
@@ -47,6 +48,14 @@ import {
   getItemSurfaceProfile,
   type VolumetricPlacementEvaluation,
 } from '../lib/geometry/surfaces';
+import {
+  WALL_DEFAULT_ELEVATION_BY_PRESET_ID,
+  evaluateWallPlacement,
+  findBestWallPlacement,
+  isWallMountedItem,
+  itemXYToWallOffset,
+  type WallPlacementEvaluation,
+} from '../lib/geometry/wallItems';
 import { DEFAULT_ROOM_STYLE } from '../lib/catalog';
 import {
   MAX_BOUNDARY_CM,
@@ -65,6 +74,7 @@ export const MAX_VARIANTS = 5;
 
 const SAVE_DEBOUNCE_MS = 300;
 const MIN_ITEM_DIM_CM = 20;
+const MIN_WALL_DIM_CM = 4;
 const ROTATE_SLIDE_MAX_RADIUS = Math.round(100 / BASE_GRID_CM);
 const RESIZE_SLIDE_MAX_RADIUS = Math.round(100 / BASE_GRID_CM);
 const DUPLICATE_OFFSET_CELLS = Math.round(GRID_CELL_CM / BASE_GRID_CM);
@@ -99,6 +109,15 @@ const VALID_PLACEMENT_ZONES = new Set<ItemPlacementZone>([
   'floor',
   'surface',
   'floor-or-surface',
+  'wall',
+]);
+const VALID_WALLS = new Set<WallSide>([
+  'top',
+  'right',
+  'bottom',
+  'left',
+  'inner-h',
+  'inner-v',
 ]);
 
 export interface LoadProjectOptions {
@@ -312,6 +331,9 @@ function cloneItem(item: PlacedItem): PlacedItem {
   if (item.placementZone !== undefined && VALID_PLACEMENT_ZONES.has(item.placementZone)) {
     copy.placementZone = item.placementZone;
   }
+  if (item.wallSide !== undefined && VALID_WALLS.has(item.wallSide)) {
+    copy.wallSide = item.wallSide;
+  }
   return copy;
 }
 
@@ -451,6 +473,90 @@ function reconcileOpeningsForBoundary(
   }
 
   return reconciled;
+}
+
+function reconcileWallItemsForBoundary(
+  items: PlacedItem[],
+  openings: WallOpening[],
+  prevBoundary: BoundaryShape,
+  nextBoundary: BoundaryShape,
+): PlacedItem[] {
+  if (!items.some(isWallMountedItem)) {
+    return items;
+  }
+
+  const prevSegBySide = new Map(
+    getWallSegments(prevBoundary).map((seg) => [seg.side, seg]),
+  );
+  const nextSegBySide = new Map(
+    getWallSegments(nextBoundary).map((seg) => [seg.side, seg]),
+  );
+  const nonWallItems = items.filter((item) => !isWallMountedItem(item));
+  const placedWallItems: PlacedItem[] = [];
+
+  return items.map((item) => {
+    if (!isWallMountedItem(item)) {
+      return item;
+    }
+
+    const currentWall: WallSide = item.wallSide ?? 'top';
+    const elevationCm =
+      item.elevationCm ??
+      WALL_DEFAULT_ELEVATION_BY_PRESET_ID[item.presetId] ??
+      135;
+    const contextItems = [...nonWallItems, ...placedWallItems];
+
+    const nextSeg = nextSegBySide.get(currentWall);
+    if (nextSeg) {
+      const prevSeg = prevSegBySide.get(currentWall);
+      const offsetCm = itemXYToWallOffset(item, prevSeg ?? nextSeg);
+      const sameWallEval = evaluateWallPlacement({
+        item,
+        wallSide: currentWall,
+        offsetCm,
+        elevationCm,
+        boundary: nextBoundary,
+        otherItems: contextItems,
+        openings,
+      });
+      if (sameWallEval.valid) {
+        const updated: PlacedItem = {
+          ...cloneItem(item),
+          x: sameWallEval.itemX,
+          y: sameWallEval.itemY,
+          rotation: sameWallEval.rotation,
+          elevationCm: sameWallEval.elevationCm,
+          wallSide: sameWallEval.wallSide,
+        };
+        placedWallItems.push(updated);
+        return updated;
+      }
+    }
+
+    const fallback = findBestWallPlacement({
+      item: { ...item, elevationCm },
+      boundary: nextBoundary,
+      otherItems: contextItems,
+      openings,
+      preferredWall: currentWall,
+    });
+    if (fallback) {
+      const updated: PlacedItem = {
+        ...cloneItem(item),
+        x: fallback.itemX,
+        y: fallback.itemY,
+        rotation: fallback.rotation,
+        elevationCm: fallback.elevationCm,
+        wallSide: fallback.wallSide,
+      };
+      placedWallItems.push(updated);
+      return updated;
+    }
+
+    const kept = cloneItem(item);
+    placedWallItems.push(kept);
+    return kept;
+  });
 }
 
 function applyItemPatch(item: PlacedItem, patch: ItemPatch): PlacedItem {
@@ -602,12 +708,23 @@ function applyItemPatch(item: PlacedItem, patch: ItemPatch): PlacedItem {
     }
   }
 
+  if ('wallSide' in patch) {
+    if (patch.wallSide === undefined) {
+      delete next.wallSide;
+    } else if (VALID_WALLS.has(patch.wallSide)) {
+      next.wallSide = patch.wallSide;
+    }
+  }
+
   return next;
 }
 
 function getMinItemDimCm(
-  item: Pick<PlacedItem, 'placementZone' | 'presetId' | 'category'>,
+  item: Pick<PlacedItem, 'placementZone' | 'wallSide' | 'presetId' | 'category'>,
 ): number {
+  if (isWallMountedItem(item)) {
+    return MIN_WALL_DIM_CM;
+  }
   return getItemPlacementZone(item) === 'surface' || item.presetId === 'custom'
     ? MIN_TABLETOP_DIM_CM
     : MIN_ITEM_DIM_CM;
@@ -1058,11 +1175,24 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
     set((state) => {
       const nextProject = updateActiveVariantInProject(
         state.project,
-        (variant) => ({
-          ...variant,
-          boundary: nextBoundary,
-          openings: reconcileOpeningsForBoundary(variant.openings, nextBoundary),
-        }),
+        (variant) => {
+          const nextOpenings = reconcileOpeningsForBoundary(
+            variant.openings,
+            nextBoundary,
+          );
+          const nextItems = reconcileWallItemsForBoundary(
+            variant.items,
+            nextOpenings,
+            variant.boundary,
+            nextBoundary,
+          );
+          return {
+            ...variant,
+            boundary: nextBoundary,
+            openings: nextOpenings,
+            items: nextItems,
+          };
+        },
       );
       if (!nextProject) return state;
       return {
@@ -1263,89 +1393,172 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
             );
           }
           if (hasValidDepth) {
-            next.depth = quantizeCmToStep(
-              patch.depth!,
-              BASE_GRID_CM,
-              minDimCm,
-              MAX_ITEM_DIM_CM,
-            );
+            next.depth = isWallMountedItem(next)
+              ? Math.round(
+                  clampFinite(
+                    patch.depth!,
+                    MIN_WALL_DIM_CM,
+                    MAX_ITEM_DIM_CM,
+                    next.depth,
+                  ),
+                )
+              : quantizeCmToStep(
+                  patch.depth!,
+                  BASE_GRID_CM,
+                  minDimCm,
+                  MAX_ITEM_DIM_CM,
+                );
           }
-          if (hasValidRotation) {
+          if (hasValidRotation && !isWallMountedItem(target)) {
             next.rotation = normalizeQuarterRotation(patch.rotation!);
+          } else if (isWallMountedItem(target)) {
+            next.rotation = target.rotation;
           }
-
-          const geometryChanged =
-            next.width !== target.width ||
-            next.depth !== target.depth ||
-            next.rotation !== target.rotation;
 
           let rotatedChildren: Map<string, PlacedItem> | undefined;
 
-          if (geometryChanged) {
-            const hasExplicitCoords =
-              (patch.x !== undefined && Number.isFinite(patch.x)) ||
-              (patch.y !== undefined && Number.isFinite(patch.y));
+          if (isWallMountedItem(target)) {
+            const wallGeometryChanged =
+              next.wallSide !== target.wallSide ||
+              next.elevationCm !== target.elevationCm ||
+              next.width !== target.width ||
+              next.depth !== target.depth ||
+              next.height !== target.height ||
+              next.x !== target.x ||
+              next.y !== target.y;
 
-            let preferredCol: number;
-            let preferredRow: number;
+            if (wallGeometryChanged) {
+              const targetWall: WallSide = next.wallSide ?? target.wallSide ?? 'top';
+              const targetElevation =
+                next.elevationCm ??
+                target.elevationCm ??
+                WALL_DEFAULT_ELEVATION_BY_PRESET_ID[next.presetId] ??
+                135;
 
-            if (hasExplicitCoords) {
-              const tile = itemToTileTopLeft(next);
-              preferredCol = tile.col;
-              preferredRow = tile.row;
-            } else if (next.rotation !== target.rotation) {
-              const prevCenter = getItemCenter(target);
-              const { effWidthCm, effDepthCm } = getItemEffectiveTileSize(next);
-              preferredCol = Math.round(
-                (prevCenter.x - effWidthCm / 2) / BASE_GRID_CM,
+              const seg = getWallSegments(variant.boundary).find(
+                (s) => s.side === targetWall,
               );
-              preferredRow = Math.round(
-                (prevCenter.y - effDepthCm / 2) / BASE_GRID_CM,
+              if (!seg) return null;
+
+              let wallEval: WallPlacementEvaluation | null = null;
+              if (targetWall !== target.wallSide) {
+                const centerOffset = Math.max(0, (seg.length - next.width) / 2);
+                const centeredEval = evaluateWallPlacement({
+                  item: next,
+                  wallSide: targetWall,
+                  offsetCm: centerOffset,
+                  elevationCm: targetElevation,
+                  boundary: variant.boundary,
+                  otherItems: variant.items,
+                  openings: variant.openings,
+                });
+                if (centeredEval.valid) {
+                  wallEval = centeredEval;
+                } else {
+                  const best = findBestWallPlacement({
+                    item: { ...next, elevationCm: targetElevation },
+                    boundary: variant.boundary,
+                    otherItems: variant.items,
+                    openings: variant.openings,
+                    preferredWall: targetWall,
+                  });
+                  if (best && best.wallSide === targetWall) {
+                    wallEval = best;
+                  }
+                }
+              } else {
+                const offsetCm = itemXYToWallOffset(next, seg);
+                wallEval = evaluateWallPlacement({
+                  item: next,
+                  wallSide: targetWall,
+                  offsetCm,
+                  elevationCm: targetElevation,
+                  boundary: variant.boundary,
+                  otherItems: variant.items,
+                  openings: variant.openings,
+                });
+              }
+
+              if (!wallEval || !wallEval.valid) return null;
+
+              next.x = wallEval.itemX;
+              next.y = wallEval.itemY;
+              next.rotation = wallEval.rotation;
+              next.elevationCm = wallEval.elevationCm;
+              next.wallSide = wallEval.wallSide;
+            }
+          } else {
+            const geometryChanged =
+              next.width !== target.width ||
+              next.depth !== target.depth ||
+              next.rotation !== target.rotation;
+
+            if (geometryChanged) {
+              const hasExplicitCoords =
+                (patch.x !== undefined && Number.isFinite(patch.x)) ||
+                (patch.y !== undefined && Number.isFinite(patch.y));
+
+              let preferredCol: number;
+              let preferredRow: number;
+
+              if (hasExplicitCoords) {
+                const tile = itemToTileTopLeft(next);
+                preferredCol = tile.col;
+                preferredRow = tile.row;
+              } else if (next.rotation !== target.rotation) {
+                const prevCenter = getItemCenter(target);
+                const { effWidthCm, effDepthCm } = getItemEffectiveTileSize(next);
+                preferredCol = Math.round(
+                  (prevCenter.x - effWidthCm / 2) / BASE_GRID_CM,
+                );
+                preferredRow = Math.round(
+                  (prevCenter.y - effDepthCm / 2) / BASE_GRID_CM,
+                );
+              } else {
+                const currentTile = itemToTileTopLeft(target);
+                preferredCol = currentTile.col;
+                preferredRow = currentTile.row;
+              }
+
+              const descendantIds = getSupportedDescendantIds(variant.items, id);
+              const wasOnSurface =
+                next.supportItemId !== undefined || (next.elevationCm ?? 0) > 0;
+              const deltaDeg = normalizeQuarterRotation(
+                next.rotation - normalizeQuarterRotation(target.rotation),
               );
-            } else {
-              const currentTile = itemToTileTopLeft(target);
-              preferredCol = currentTile.col;
-              preferredRow = currentTile.row;
-            }
 
-            const descendantIds = getSupportedDescendantIds(variant.items, id);
-            const wasOnSurface =
-              next.supportItemId !== undefined || (next.elevationCm ?? 0) > 0;
-            const deltaDeg = normalizeQuarterRotation(
-              next.rotation - normalizeQuarterRotation(target.rotation),
-            );
+              const placed = findNearestVolumetricPlacement({
+                parentBefore: target,
+                candidateItem: next,
+                preferredCol,
+                preferredRow,
+                boundary: variant.boundary,
+                allItems: variant.items,
+                openings: variant.openings,
+                placementMode: wasOnSurface ? 'surface' : 'floor',
+                descendantIds,
+                deltaDeg,
+                maxRadius: RESIZE_SLIDE_MAX_RADIUS,
+              });
+              if (!placed) return null;
 
-            const placed = findNearestVolumetricPlacement({
-              parentBefore: target,
-              candidateItem: next,
-              preferredCol,
-              preferredRow,
-              boundary: variant.boundary,
-              allItems: variant.items,
-              openings: variant.openings,
-              placementMode: wasOnSurface ? 'surface' : 'floor',
-              descendantIds,
-              deltaDeg,
-              maxRadius: RESIZE_SLIDE_MAX_RADIUS,
-            });
-            if (!placed) return null;
-
-            next.x = placed.evaluation.itemX;
-            next.y = placed.evaluation.itemY;
-            if (wasOnSurface) {
-              if (placed.evaluation.elevationCm > 0) {
-                next.elevationCm = placed.evaluation.elevationCm;
-              } else {
-                delete next.elevationCm;
+              next.x = placed.evaluation.itemX;
+              next.y = placed.evaluation.itemY;
+              if (wasOnSurface) {
+                if (placed.evaluation.elevationCm > 0) {
+                  next.elevationCm = placed.evaluation.elevationCm;
+                } else {
+                  delete next.elevationCm;
+                }
+                if (placed.evaluation.supportItemId !== undefined) {
+                  next.supportItemId = placed.evaluation.supportItemId;
+                } else {
+                  delete next.supportItemId;
+                }
               }
-              if (placed.evaluation.supportItemId !== undefined) {
-                next.supportItemId = placed.evaluation.supportItemId;
-              } else {
-                delete next.supportItemId;
+              if (placed.rotatedChildren.size > 0) {
+                rotatedChildren = placed.rotatedChildren;
               }
-            }
-            if (placed.rotatedChildren.size > 0) {
-              rotatedChildren = placed.rotatedChildren;
             }
           }
 
@@ -1412,7 +1625,13 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
           if (!target) return null;
 
           const prevCenter = getItemCenter(target);
-          const nextRotation = normalizeQuarterRotation(target.rotation);
+          const isNextWall =
+            nextPreset.placementZone === 'wall' ||
+            isWallMountedItem({
+              presetId: nextPreset.id,
+              category: nextPreset.category,
+              placementZone: nextPreset.placementZone,
+            });
           const minDimCm = getMinItemDimCm({
             presetId: nextPreset.id,
             category: nextPreset.category,
@@ -1426,25 +1645,34 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
             minDimCm,
             MAX_ITEM_DIM_CM,
           );
-          const nextDepth = quantizeCmToStep(
-            Number.isFinite(nextPreset.defaultDepth)
-              ? nextPreset.defaultDepth
-              : target.depth,
-            BASE_GRID_CM,
-            minDimCm,
-            MAX_ITEM_DIM_CM,
-          );
-          const { effWidthCm, effDepthCm } = getItemEffectiveTileSize({
-            width: nextWidth,
-            depth: nextDepth,
-            rotation: nextRotation,
-          });
-          const preferredCol = Math.round(
-            (prevCenter.x - effWidthCm / 2) / BASE_GRID_CM,
-          );
-          const preferredRow = Math.round(
-            (prevCenter.y - effDepthCm / 2) / BASE_GRID_CM,
-          );
+          const rawNextDepth = Number.isFinite(nextPreset.defaultDepth)
+            ? nextPreset.defaultDepth
+            : target.depth;
+          const nextDepth = isNextWall
+            ? Math.round(
+                clampFinite(
+                  rawNextDepth,
+                  MIN_WALL_DIM_CM,
+                  MAX_ITEM_DIM_CM,
+                  target.depth,
+                ),
+              )
+            : quantizeCmToStep(
+                rawNextDepth,
+                BASE_GRID_CM,
+                minDimCm,
+                MAX_ITEM_DIM_CM,
+              );
+          const nextHeight =
+            nextPreset.defaultHeight !== undefined &&
+            Number.isFinite(nextPreset.defaultHeight)
+              ? clampFinite(
+                  nextPreset.defaultHeight,
+                  MIN_ITEM_HEIGHT_CM,
+                  MAX_ITEM_HEIGHT_CM,
+                  75,
+                )
+              : undefined;
 
           const descendantIds = getSupportedDescendantIds(variant.items, id);
           const filteredOthers =
@@ -1452,21 +1680,118 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
               ? variant.items.filter((i) => !descendantIds.has(i.id))
               : variant.items;
 
-          const placement = findNearestValidTilePlacement({
-            item: {
+          let nextX: number;
+          let nextY: number;
+          let nextRotation = normalizeQuarterRotation(target.rotation);
+          let nextWallSide: WallSide | undefined;
+          let nextElevationCm: number | undefined;
+
+          if (isNextWall) {
+            const preferredWall: WallSide = target.wallSide ?? 'top';
+            const desiredElevation =
+              target.elevationCm ??
+              nextPreset.defaultElevationCm ??
+              WALL_DEFAULT_ELEVATION_BY_PRESET_ID[nextPreset.id] ??
+              135;
+
+            const wallCandidate = {
               id: target.id,
               width: nextWidth,
               depth: nextDepth,
-              rotation: nextRotation,
+              height: nextHeight,
+              presetId: nextPreset.id,
+              category: nextPreset.category,
+              placementZone: nextPreset.placementZone ?? ('wall' as const),
               nonBlocking: nextPreset.nonBlocking,
-            },
-            preferredCol,
-            preferredRow,
-            boundary: variant.boundary,
-            otherItems: filteredOthers,
-            openings: variant.openings,
-          });
-          if (!placement) return null;
+            };
+
+            let wallPlacement: WallPlacementEvaluation | null = null;
+            const seg = getWallSegments(variant.boundary).find(
+              (s) => s.side === preferredWall,
+            );
+            if (seg && isWallMountedItem(target)) {
+              const prevOffset = itemXYToWallOffset(target, seg);
+              const centeredOffset = prevOffset + (target.width - nextWidth) / 2;
+              const sameWallEval = evaluateWallPlacement({
+                item: wallCandidate,
+                wallSide: preferredWall,
+                offsetCm: centeredOffset,
+                elevationCm: desiredElevation,
+                boundary: variant.boundary,
+                otherItems: filteredOthers,
+                openings: variant.openings,
+              });
+              if (sameWallEval.valid) {
+                wallPlacement = sameWallEval;
+              }
+            }
+
+            if (!wallPlacement) {
+              wallPlacement = findBestWallPlacement({
+                item: { ...wallCandidate, elevationCm: desiredElevation },
+                boundary: variant.boundary,
+                otherItems: filteredOthers,
+                openings: variant.openings,
+                preferredWall,
+              });
+            }
+
+            if (
+              !wallPlacement &&
+              nextPreset.defaultElevationCm !== undefined &&
+              nextPreset.defaultElevationCm !== desiredElevation
+            ) {
+              wallPlacement = findBestWallPlacement({
+                item: {
+                  ...wallCandidate,
+                  elevationCm: nextPreset.defaultElevationCm,
+                },
+                boundary: variant.boundary,
+                otherItems: filteredOthers,
+                openings: variant.openings,
+                preferredWall,
+              });
+            }
+
+            if (!wallPlacement) return null;
+
+            nextX = wallPlacement.itemX;
+            nextY = wallPlacement.itemY;
+            nextRotation = wallPlacement.rotation;
+            nextWallSide = wallPlacement.wallSide;
+            nextElevationCm = wallPlacement.elevationCm;
+          } else {
+            const { effWidthCm, effDepthCm } = getItemEffectiveTileSize({
+              width: nextWidth,
+              depth: nextDepth,
+              rotation: nextRotation,
+            });
+            const preferredCol = Math.round(
+              (prevCenter.x - effWidthCm / 2) / BASE_GRID_CM,
+            );
+            const preferredRow = Math.round(
+              (prevCenter.y - effDepthCm / 2) / BASE_GRID_CM,
+            );
+
+            const placement = findNearestValidTilePlacement({
+              item: {
+                id: target.id,
+                width: nextWidth,
+                depth: nextDepth,
+                rotation: nextRotation,
+                nonBlocking: nextPreset.nonBlocking,
+              },
+              preferredCol,
+              preferredRow,
+              boundary: variant.boundary,
+              otherItems: filteredOthers,
+              openings: variant.openings,
+            });
+            if (!placement) return null;
+
+            nextX = placement.x;
+            nextY = placement.y;
+          }
 
           const swapped: PlacedItem = {
             ...cloneItem(target),
@@ -1477,23 +1802,24 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
               nextPreset.name.vi ||
               nextPreset.name.en ||
               target.label,
-            x: placement.x,
-            y: placement.y,
+            x: nextX,
+            y: nextY,
             width: nextWidth,
             depth: nextDepth,
             rotation: nextRotation,
           };
 
-          if (
-            nextPreset.defaultHeight !== undefined &&
-            Number.isFinite(nextPreset.defaultHeight)
-          ) {
-            swapped.height = clampFinite(
-              nextPreset.defaultHeight,
-              MIN_ITEM_HEIGHT_CM,
-              MAX_ITEM_HEIGHT_CM,
-              75,
-            );
+          if (isNextWall) {
+            swapped.wallSide = nextWallSide;
+            swapped.elevationCm = nextElevationCm;
+            delete swapped.supportItemId;
+          } else if (isWallMountedItem(target)) {
+            delete swapped.wallSide;
+            delete swapped.elevationCm;
+          }
+
+          if (nextHeight !== undefined) {
+            swapped.height = nextHeight;
           } else {
             delete swapped.height;
           }
@@ -1611,7 +1937,7 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
     if (!source) return null;
 
     const newId = createId('item');
-    const nextRotation = normalizeQuarterRotation(source.rotation);
+    let nextRotation = normalizeQuarterRotation(source.rotation);
     const preferSurfaceDup =
       source.supportItemId !== undefined || getItemPlacementZone(source) === 'surface';
 
@@ -1619,8 +1945,37 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
     let dupY: number;
     let dupElevationCm: number | undefined;
     let dupSupportItemId: string | undefined;
+    let dupWallSide: WallSide | undefined;
 
-    if (preferSurfaceDup) {
+    if (isWallMountedItem(source)) {
+      const sourceElevation =
+        source.elevationCm ??
+        WALL_DEFAULT_ELEVATION_BY_PRESET_ID[source.presetId] ??
+        135;
+      const best = findBestWallPlacement({
+        item: {
+          id: newId,
+          width: source.width,
+          depth: source.depth,
+          height: source.height,
+          presetId: source.presetId,
+          category: source.category,
+          placementZone: source.placementZone ?? 'wall',
+          nonBlocking: source.nonBlocking,
+          elevationCm: sourceElevation,
+        },
+        boundary: active.boundary,
+        otherItems: active.items,
+        openings: active.openings,
+        preferredWall: source.wallSide,
+      });
+      if (!best) return null;
+      dupX = best.itemX;
+      dupY = best.itemY;
+      nextRotation = best.rotation;
+      dupElevationCm = best.elevationCm;
+      dupWallSide = best.wallSide;
+    } else if (preferSurfaceDup) {
       const best = findBestPlacementForNewItem({
         item: {
           id: newId,
@@ -1673,6 +2028,7 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
       locked: false,
       elevationCm: dupElevationCm,
       supportItemId: dupSupportItemId,
+      wallSide: dupWallSide,
     });
 
     set((state) => {
@@ -1700,7 +2056,7 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
 
     const active = getActiveVariant(get());
     const target = active.items.find((item) => item.id === id);
-    if (!target || target.locked) return false;
+    if (!target || target.locked || isWallMountedItem(target)) return false;
 
     const prevRotation = normalizeQuarterRotation(target.rotation);
     const nextRotation = normalizeQuarterRotation(target.rotation + deltaDeg);
@@ -1813,6 +2169,90 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
     const target = active.items.find((item) => item.id === id);
     if (!target || target.locked) return false;
 
+    if (isWallMountedItem(target)) {
+      const wallSide: WallSide = target.wallSide ?? 'top';
+      const seg = getWallSegments(active.boundary).find((s) => s.side === wallSide);
+      if (!seg) return false;
+
+      const currentOffset = itemXYToWallOffset(target, seg);
+      const currentElevation =
+        target.elevationCm ??
+        WALL_DEFAULT_ELEVATION_BY_PRESET_ID[target.presetId] ??
+        135;
+
+      const stepOffset =
+        dx === 0
+          ? 0
+          : Math.sign(dx) *
+            Math.max(1, Math.round(Math.abs(dx) / BASE_GRID_CM)) *
+            BASE_GRID_CM;
+      const stepElevation =
+        dy === 0
+          ? 0
+          : -Math.sign(dy) *
+            Math.max(1, Math.round(Math.abs(dy) / BASE_GRID_CM)) *
+            BASE_GRID_CM;
+
+      const nextOffset =
+        Math.round((currentOffset + stepOffset) / BASE_GRID_CM) * BASE_GRID_CM;
+      const nextElevation =
+        Math.round((currentElevation + stepElevation) / BASE_GRID_CM) * BASE_GRID_CM;
+
+      const evaluation = evaluateWallPlacement({
+        item: target,
+        wallSide,
+        offsetCm: nextOffset,
+        elevationCm: nextElevation,
+        boundary: active.boundary,
+        otherItems: active.items,
+        openings: active.openings,
+      });
+      if (!evaluation.valid) return false;
+
+      if (
+        evaluation.itemX === target.x &&
+        evaluation.itemY === target.y &&
+        evaluation.elevationCm === target.elevationCm &&
+        evaluation.wallSide === target.wallSide &&
+        evaluation.rotation === target.rotation
+      ) {
+        return false;
+      }
+
+      set((state) => {
+        const nextProject = updateActiveVariantInProject(
+          state.project,
+          (variant) => {
+            const current = variant.items.find((item) => item.id === id);
+            if (!current || current.locked) return null;
+
+            const moved: PlacedItem = {
+              ...cloneItem(current),
+              x: evaluation.itemX,
+              y: evaluation.itemY,
+              rotation: evaluation.rotation,
+              elevationCm: evaluation.elevationCm,
+              wallSide: evaluation.wallSide,
+            };
+
+            return {
+              ...variant,
+              items: variant.items.map((item) => (item.id === id ? moved : item)),
+            };
+          },
+        );
+        if (!nextProject) return state;
+        return {
+          project: nextProject,
+          past: pushPast(state.past, state.project),
+          future: [],
+          pendingSnapshot: null,
+        };
+      });
+
+      return true;
+    }
+
     const dCol =
       dx === 0
         ? 0
@@ -1889,7 +2329,7 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
   setItemSurfaceMode: (id, mode) => {
     const active = getActiveVariant(get());
     const target = active.items.find((item) => item.id === id);
-    if (!target || target.locked) return false;
+    if (!target || target.locked || isWallMountedItem(target)) return false;
 
     const currentTile = itemToTileTopLeft(target);
     const descendantIds = getSupportedDescendantIds(active.items, id);

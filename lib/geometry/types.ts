@@ -70,7 +70,7 @@ export interface FurnitureStyleOption {
   name: Record<Locale, string>;
 }
 
-export type ItemPlacementZone = 'floor' | 'surface' | 'floor-or-surface';
+export type ItemPlacementZone = 'floor' | 'surface' | 'floor-or-surface' | 'wall';
 
 export interface PlacedItem {
   id: string;
@@ -96,6 +96,7 @@ export interface PlacedItem {
   elevationCm?: number; // height of item bottom face above floor in cm (0..250, default 0)
   supportItemId?: string; // ID of supporting parent item when placed on a surface
   placementZone?: ItemPlacementZone;
+  wallSide?: WallSide; // host wall side when mounted on a wall
 }
 
 export interface LayoutVariant {
@@ -135,6 +136,7 @@ export interface CatalogPreset {
   styleVariants?: FurnitureStyleOption[];
   nonBlocking?: boolean; // floor rugs or mats rendered beneath furniture without collisions
   placementZone?: ItemPlacementZone;
+  defaultElevationCm?: number; // default height above floor (cm) for wall-mounted items
 }
 
 export type IssueSeverity = 'error' | 'warning';

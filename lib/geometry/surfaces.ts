@@ -169,7 +169,22 @@ const DEFAULT_HEIGHT_BY_PRESET_ID: Record<string, number> = {
   'art-easel': 155,
   'rolling-cart': 80,
   'room-divider': 170,
+  'wall-art': 50,
+  'wall-shelf': 25,
+  'wall-tv': 65,
+  'wall-ac': 30,
+  'wall-clock': 40,
+  'wall-pegboard': 55,
 };
+
+export const WALL_ONLY_PRESET_IDS = new Set<string>([
+  'wall-art',
+  'wall-shelf',
+  'wall-tv',
+  'wall-ac',
+  'wall-clock',
+  'wall-pegboard',
+]);
 
 const SURFACE_ONLY_PRESET_IDS = new Set<string>([
   'monitor',
@@ -301,7 +316,7 @@ export function getItemSurfaceProfile(
 }
 
 /**
- * Resolves an item's placement zone (`'floor'`, `'surface'`, or `'floor-or-surface'`).
+ * Resolves an item's placement zone (`'floor'`, `'surface'`, `'floor-or-surface'`, or `'wall'`).
  */
 export function getItemPlacementZone(
   item: Pick<PlacedItem, 'placementZone' | 'presetId' | 'category'>,
@@ -309,9 +324,14 @@ export function getItemPlacementZone(
   if (
     item.placementZone === 'floor' ||
     item.placementZone === 'surface' ||
-    item.placementZone === 'floor-or-surface'
+    item.placementZone === 'floor-or-surface' ||
+    item.placementZone === 'wall'
   ) {
     return item.placementZone;
+  }
+
+  if (WALL_ONLY_PRESET_IDS.has(item.presetId)) {
+    return 'wall';
   }
 
   if (SURFACE_ONLY_PRESET_IDS.has(item.presetId)) {

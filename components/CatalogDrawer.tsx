@@ -40,8 +40,10 @@ import {
   MIN_TABLETOP_DIM_CM,
   clampOpeningOffset,
   findBestPlacementForNewItem,
+  findBestWallPlacement,
   getBoundaryRects,
   getWallSegments,
+  isWallMountedItem,
   quantizeCmToStep,
 } from '@/lib/geometry';
 import type {
@@ -292,6 +294,72 @@ function useCatalogLogic(onAfterAdd?: () => void) {
   };
 
   const handleAddPreset = (preset: CatalogPreset) => {
+    const draftIsWall =
+      preset.placementZone === 'wall' ||
+      isWallMountedItem({
+        presetId: preset.id,
+        category: preset.category,
+        placementZone: preset.placementZone,
+      });
+
+    if (draftIsWall) {
+      const wallWidth = quantizeCmToStep(
+        preset.defaultWidth,
+        BASE_GRID_CM,
+        MIN_TABLETOP_DIM_CM,
+        MAX_CUSTOM_DIM_CM,
+      );
+      const wallDepth = Math.max(4, Math.round(preset.defaultDepth));
+      const wallPlacement = findBestWallPlacement({
+        item: {
+          id: 'draft-catalog-item',
+          presetId: preset.id,
+          category: preset.category,
+          width: wallWidth,
+          depth: wallDepth,
+          height: preset.defaultHeight,
+          placementZone: 'wall',
+          nonBlocking: preset.nonBlocking,
+          elevationCm: preset.defaultElevationCm,
+        },
+        boundary: activeVariant.boundary,
+        otherItems: activeVariant.items,
+        openings: activeVariant.openings,
+      });
+      if (!wallPlacement) {
+        showToast(tr.tileGrid.wallNoSpace, 'error');
+        return;
+      }
+
+      const created = createPlacedItemFromPreset(preset, {
+        id: '',
+        x: wallPlacement.itemX,
+        y: wallPlacement.itemY,
+        rotation: wallPlacement.rotation,
+        elevationCm: wallPlacement.elevationCm,
+        wallSide: wallPlacement.wallSide,
+        locale,
+      });
+      const { id: _unusedId, ...payload } = created;
+      void _unusedId;
+
+      const newId = addItem({
+        ...payload,
+        width: wallWidth,
+        depth: wallDepth,
+        x: wallPlacement.itemX,
+        y: wallPlacement.itemY,
+        rotation: wallPlacement.rotation,
+        placementZone: 'wall',
+        elevationCm: wallPlacement.elevationCm,
+        wallSide: wallPlacement.wallSide,
+      });
+      selectItem(newId);
+      showToast(tr.toasts.itemAdded, 'success');
+      onAfterAdd?.();
+      return;
+    }
+
     const quantizedW = quantizeCmToStep(
       preset.defaultWidth,
       BASE_GRID_CM,
@@ -1410,6 +1478,7 @@ export function CatalogDrawer() {
     };
   }, [
     c.catalogTab,
+    c.categories.length,
     c.locale,
     hasRightDock,
     leftDrawerOpen,

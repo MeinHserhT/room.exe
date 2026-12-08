@@ -7,6 +7,7 @@ import type { LightingMood, PlacedItem } from '@/lib/geometry/types';
 import { CustomGlbMesh } from './CustomGlbMesh';
 import { renderDecorFurnitureMesh } from './DecorFurnitureMeshes';
 import { renderTabletopMesh } from './TabletopMeshes';
+import { renderWallMountedMesh } from './WallMountedMeshes';
 import {
   getCheckeredRugTexture,
   getToonGradientMap,
@@ -3133,6 +3134,8 @@ function AnimeFurnitureMeshInner({
       if (tabletopMesh) return tabletopMesh;
       const decorMesh = renderDecorFurnitureMesh(svgKind, ctx);
       if (decorMesh) return decorMesh;
+      const wallMesh = renderWallMountedMesh(svgKind, ctx);
+      if (wallMesh) return wallMesh;
       return <CustomBlockMesh ctx={ctx} />;
     }
   }

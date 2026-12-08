@@ -580,6 +580,44 @@ describe('encodeProjectToHash / decodeProjectFromHash', () => {
       assert.equal(validateLayoutProject(bad), null);
     }
   });
+
+  it('round-trips placementZone: wall and wallSide via hash encoding and rejects invalid wallSide cleanly', () => {
+    const project = makeSampleProject(1);
+    const item = project.variants[0]!.items[0]!;
+    item.presetId = 'wall-art';
+    item.category = 'wall';
+    item.width = 90;
+    item.depth = 4;
+    item.height = 60;
+    item.elevationCm = 135;
+    item.placementZone = 'wall';
+    item.wallSide = 'inner-v';
+
+    const hash = encodeProjectToHash(project);
+    const decoded = decodeProjectFromHash(hash);
+    assert.ok(decoded !== null);
+
+    const decodedItem = decoded.variants[0]?.items[0];
+    assert.ok(decodedItem);
+    assert.equal(decodedItem.placementZone, 'wall');
+    assert.equal(decodedItem.wallSide, 'inner-v');
+    assert.equal(decodedItem.elevationCm, 135);
+    assert.equal(decodedItem.depth, 4);
+
+    // Invalid wallSide is rejected cleanly by validator and hash decoder
+    const invalidWallSidePayload = {
+      ...project,
+      variants: [
+        {
+          ...project.variants[0],
+          items: [{ ...item, wallSide: 'ceiling' }],
+        },
+      ],
+    };
+    assert.equal(validateLayoutProject(invalidWallSidePayload), null);
+    const badHash = `#s=${compressToEncodedURIComponent(JSON.stringify(invalidWallSidePayload))}`;
+    assert.equal(decodeProjectFromHash(badHash), null);
+  });
 });
 
 describe('custom-models validation and fallback storage', () => {

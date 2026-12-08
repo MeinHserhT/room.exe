@@ -23,16 +23,22 @@ import {
 import {
   BASE_GRID_CM,
   evaluateVolumetricPlacement,
+  evaluateWallPlacement,
   findBestPlacementForNewItem,
+  findBestWallPlacement,
   getItemCenter,
   getItemEffectiveTileSize,
   getItemFootprint,
+  getItemHeightCm,
   getItemPlacementZone,
   getItemSurfaceProfile,
   getOpeningGeometry,
   getWallSegments,
+  isWallMountedItem,
   itemToTileTopLeft,
+  itemXYToWallOffset,
   snapCoordToGridStep,
+  WALL_DEFAULT_ELEVATION_BY_PRESET_ID,
   type GridStepCm,
   type SnapGuideLine,
 } from '@/lib/geometry';
@@ -57,6 +63,7 @@ import {
   createRoomCoordSystem,
   type RoomCoordSystem,
   type TileDragPreview,
+  type WallDragPreview,
 } from './AnimeRoomShell';
 import { CameraRig, type CameraFocusTarget } from './CameraRig';
 import {
@@ -65,6 +72,7 @@ import {
   evaluateSnappedVolumetricPlacement,
   intersectFloorPlane,
   intersectHorizontalPlane,
+  raycastVisibleWall,
 } from './DragController3D';
 import type { GridFocusBoxCm } from './LocalDragGrid';
 import { SceneControlsHUD } from './SceneControlsHUD';
@@ -220,6 +228,7 @@ interface InteractiveFurnitureNodeProps {
   lightingMood: LightingMood;
   sceneTool: SceneTool;
   spaceHeldRef: React.RefObject<boolean>;
+  cutawayFactorRef: React.RefObject<Record<string, number>>;
   isSelected: boolean;
   isDraggingThis: boolean;
   issueSeverity: 'error' | 'warning' | null;
@@ -241,6 +250,7 @@ const InteractiveFurnitureNode = memo(function InteractiveFurnitureNode({
   lightingMood,
   sceneTool,
   spaceHeldRef,
+  cutawayFactorRef,
   isSelected,
   isDraggingThis,
   issueSeverity,
@@ -248,15 +258,17 @@ const InteractiveFurnitureNode = memo(function InteractiveFurnitureNode({
   onSelectOnly,
   onHoverChange,
 }: InteractiveFurnitureNodeProps) {
+  const outerGroupRef = useRef<THREE.Group | null>(null);
   const liftGroupRef = useRef<THREE.Group | null>(null);
   const currentLiftRef = useRef(0);
   const hopOffsetRef = useRef(0);
   const hopVelocityRef = useRef(0);
   const prevTileRef = useRef<{ col: number; row: number } | null>(null);
   const tapStartRef = useRef<{ x: number; y: number } | null>(null);
+  const isWallItem = isWallMountedItem(item);
 
   useEffect(() => {
-    if (!isDraggingThis) {
+    if (!isDraggingThis || isWallItem) {
       prevTileRef.current = null;
       return;
     }
@@ -265,14 +277,27 @@ const InteractiveFurnitureNode = memo(function InteractiveFurnitureNode({
       hopVelocityRef.current = HOP_IMPULSE_VELOCITY;
     }
     prevTileRef.current = { col: tileCol, row: tileRow };
-  }, [isDraggingThis, tileCol, tileRow, gridStepCm]);
+  }, [isDraggingThis, isWallItem, tileCol, tileRow, gridStepCm]);
 
   useFrame((_, delta) => {
+    const outer = outerGroupRef.current;
+    if (outer) {
+      if (isWallItem && item.wallSide) {
+        const wallVisible =
+          isDraggingThis || (cutawayFactorRef.current[item.wallSide] ?? 1) > 0.25;
+        if (outer.visible !== wallVisible) {
+          outer.visible = wallVisible;
+        }
+      } else if (!outer.visible) {
+        outer.visible = true;
+      }
+    }
+
     const group = liftGroupRef.current;
     if (!group) return;
 
     const dt = Math.min(delta, 0.05);
-    const targetLift = isDraggingThis ? DRAG_LIFT_METERS : 0;
+    const targetLift = isDraggingThis && !isWallItem ? DRAG_LIFT_METERS : 0;
     const diff = targetLift - currentLiftRef.current;
     const liftMoving = Math.abs(diff) >= 0.0004;
     if (liftMoving) {
@@ -316,6 +341,7 @@ const InteractiveFurnitureNode = memo(function InteractiveFurnitureNode({
 
   return (
     <group
+      ref={outerGroupRef}
       position={[worldX, worldY, worldZ]}
       rotation={[0, rotationY, 0]}
       onPointerDown={(e) => {
@@ -486,11 +512,14 @@ export function Room3DScene({
     };
   }, [sceneHandleRef]);
 
-  // Direct 3D drag state, live snap guide lines & discrete tile drag preview
+  // Direct 3D drag state, live snap guide lines & discrete tile/wall drag previews
+  const cutawayFactorRef = useRef<Record<string, number>>({});
   const [activeDrag, setActiveDrag] = useState<ActiveDrag3D | null>(null);
   const [snapGuides, setSnapGuides] = useState<SnapGuideLine[]>([]);
   const [tileDragPreview, setTileDragPreview] = useState<TileDragPreview | null>(null);
   const [catalogTilePreview, setCatalogTilePreview] = useState<TileDragPreview | null>(null);
+  const [wallDragPreview, setWallDragPreview] = useState<WallDragPreview | null>(null);
+  const [catalogWallPreview, setCatalogWallPreview] = useState<WallDragPreview | null>(null);
   const [hoverDraggable, setHoverDraggable] = useState(false);
   const [isCatalogDragOver, setIsCatalogDragOver] = useState(false);
   const [catalogDragFocusCm, setCatalogDragFocusCm] = useState<GridFocusBoxCm | null>(null);
@@ -504,6 +533,7 @@ export function Room3DScene({
       setIsCatalogDragOver(false);
       setCatalogDragFocusCm(null);
       setCatalogTilePreview(null);
+      setCatalogWallPreview(null);
       lastCatalogCenterCmRef.current = null;
       lastCatalogPreviewKeyRef.current = null;
       useUiStore.getState().setDraggingCatalogPresetId(null);
@@ -545,13 +575,70 @@ export function Room3DScene({
       ui.selectItem(item.id);
       if (item.locked) return;
 
+      const latestLayout = useLayoutStore.getState();
+      const latestVariant = getActiveVariant(latestLayout);
+
+      if (isWallMountedItem(item)) {
+        const wallSegments = getWallSegments(latestVariant.boundary);
+        const originWallSide = item.wallSide ?? wallSegments[0]?.side ?? 'top';
+        const originSegment = wallSegments.find((seg) => seg.side === originWallSide);
+        const originOffsetCm = originSegment ? itemXYToWallOffset(item, originSegment) : 0;
+        const originElevationCm =
+          item.elevationCm ?? (WALL_DEFAULT_ELEVATION_BY_PRESET_ID[item.presetId] ?? 135);
+        const itemHeightCm = getItemHeightCm(item);
+
+        const wallHit = raycastVisibleWall(
+          e.ray,
+          originSegment ? [originSegment] : wallSegments,
+          coord,
+          { [originWallSide]: 1 }
+        );
+        const grabOffsetDeltaCm = wallHit
+          ? originOffsetCm - wallHit.offsetCm
+          : -item.width / 2;
+        const grabElevationDeltaCm = wallHit
+          ? originElevationCm - wallHit.elevationCm
+          : -itemHeightCm / 2;
+
+        const initialEvaluation = evaluateWallPlacement({
+          item,
+          wallSide: originWallSide,
+          offsetCm: originOffsetCm,
+          elevationCm: originElevationCm,
+          boundary: latestVariant.boundary,
+          otherItems: latestVariant.items,
+          openings: latestVariant.openings,
+        });
+
+        latestLayout.beginInteraction();
+        ui.setIsDragging3D(true);
+        setWallDragPreview({
+          itemId: item.id,
+          wallSide: initialEvaluation.wallSide,
+          offsetCm: initialEvaluation.offsetCm,
+          elevationCm: initialEvaluation.elevationCm,
+          widthCm: item.width,
+          heightCm: itemHeightCm,
+          valid: initialEvaluation.valid,
+        });
+        setActiveDrag({
+          kind: 'wall-item',
+          itemId: item.id,
+          originWallSide,
+          originOffsetCm,
+          originElevationCm,
+          grabOffsetDeltaCm,
+          grabElevationDeltaCm,
+          initialEvaluation,
+        });
+        return;
+      }
+
       const originElevationCm = item.elevationCm ?? 0;
       const hit = intersectHorizontalPlane(e.ray, originElevationCm / CM_PER_UNIT);
       if (!hit) return;
 
       const hitCm = coord.worldToCm(hit.x, hit.z);
-      const latestLayout = useLayoutStore.getState();
-      const latestVariant = getActiveVariant(latestLayout);
       const originFootprint = getItemFootprint(item, BASE_GRID_CM);
       const originMinXCm = originFootprint.col * originFootprint.cellCm;
       const originMinYCm = originFootprint.row * originFootprint.cellCm;
@@ -643,6 +730,7 @@ export function Room3DScene({
   const handleEndDrag = useCallback(() => {
     setActiveDrag(null);
     setTileDragPreview(null);
+    setWallDragPreview(null);
     setHoverDraggable(false);
   }, []);
 
@@ -722,6 +810,67 @@ export function Room3DScene({
         : null;
 
       const zone = draftItem ? getItemPlacementZone(draftItem) : 'floor';
+      const gl = glRef.current;
+      const camera = cameraRef.current;
+
+      if (preset && draftItem && zone === 'wall') {
+        setCatalogTilePreview(null);
+        setCatalogDragFocusCm(null);
+        if (gl && camera) {
+          const rect = gl.domElement.getBoundingClientRect();
+          if (rect.width > 0 && rect.height > 0) {
+            const ndc = catalogNdcRef.current;
+            ndc.set(
+              ((e.clientX - rect.left) / rect.width) * 2 - 1,
+              -((e.clientY - rect.top) / rect.height) * 2 + 1
+            );
+            const raycaster = catalogRaycasterRef.current;
+            raycaster.setFromCamera(ndc, camera);
+            const wallSegments = getWallSegments(latestVariant.boundary);
+            const wallHit = raycastVisibleWall(
+              raycaster.ray,
+              wallSegments,
+              coord,
+              cutawayFactorRef.current
+            );
+            if (wallHit) {
+              const itemHeightCm = getItemHeightCm(draftItem);
+              const targetOffsetCm = wallHit.offsetCm - draftItem.width / 2;
+              const targetElevationCm = wallHit.elevationCm - itemHeightCm / 2;
+              const snappedOffKey = Math.round(targetOffsetCm / BASE_GRID_CM) * BASE_GRID_CM;
+              const snappedElevKey = Math.round(targetElevationCm / BASE_GRID_CM) * BASE_GRID_CM;
+              const previewKey = `wall:${preset.id}:${wallHit.segment.side}:${snappedOffKey}:${snappedElevKey}:${latestVariant.items.length}`;
+              if (lastCatalogPreviewKeyRef.current !== previewKey) {
+                lastCatalogPreviewKeyRef.current = previewKey;
+                const evaluation = evaluateWallPlacement({
+                  item: draftItem,
+                  wallSide: wallHit.segment.side,
+                  offsetCm: targetOffsetCm,
+                  elevationCm: targetElevationCm,
+                  boundary: latestVariant.boundary,
+                  otherItems: latestVariant.items,
+                  openings: latestVariant.openings,
+                });
+                setCatalogWallPreview({
+                  itemId: '__catalog-drag-preview__',
+                  wallSide: evaluation.wallSide,
+                  offsetCm: evaluation.offsetCm,
+                  elevationCm: evaluation.elevationCm,
+                  widthCm: draftItem.width,
+                  heightCm: itemHeightCm,
+                  valid: evaluation.valid,
+                });
+              }
+            } else if (lastCatalogPreviewKeyRef.current !== 'wall:none') {
+              lastCatalogPreviewKeyRef.current = 'wall:none';
+              setCatalogWallPreview(null);
+            }
+          }
+        }
+        return;
+      }
+
+      setCatalogWallPreview(null);
       const trySurface =
         zone === 'surface'
           ? !e.altKey
@@ -730,8 +879,6 @@ export function Room3DScene({
             : false;
 
       let targetCm: { x: number; y: number } | null = null;
-      const gl = glRef.current;
-      const camera = cameraRef.current;
       if (gl && camera) {
         const rect = gl.domElement.getBoundingClientRect();
         if (rect.width > 0 && rect.height > 0) {
@@ -844,6 +991,7 @@ export function Room3DScene({
       setIsCatalogDragOver(false);
       setCatalogDragFocusCm(null);
       setCatalogTilePreview(null);
+      setCatalogWallPreview(null);
       lastCatalogCenterCmRef.current = null;
       lastCatalogPreviewKeyRef.current = null;
       if (!e.relatedTarget) {
@@ -862,6 +1010,7 @@ export function Room3DScene({
       setIsCatalogDragOver(false);
       setCatalogDragFocusCm(null);
       setCatalogTilePreview(null);
+      setCatalogWallPreview(null);
       lastCatalogCenterCmRef.current = null;
       lastCatalogPreviewKeyRef.current = null;
       uiAtDrop.setDraggingCatalogPresetId(null);
@@ -884,6 +1033,82 @@ export function Room3DScene({
       });
 
       const zone = getItemPlacementZone(draft);
+      const gl = glRef.current;
+      const camera = cameraRef.current;
+
+      if (zone === 'wall') {
+        let wallHit: ReturnType<typeof raycastVisibleWall> = null;
+        if (gl && camera) {
+          const rect = gl.domElement.getBoundingClientRect();
+          if (rect.width > 0 && rect.height > 0) {
+            const ndc = catalogNdcRef.current;
+            ndc.set(
+              ((e.clientX - rect.left) / rect.width) * 2 - 1,
+              -((e.clientY - rect.top) / rect.height) * 2 + 1
+            );
+            const raycaster = catalogRaycasterRef.current;
+            raycaster.setFromCamera(ndc, camera);
+            const wallSegments = getWallSegments(latestVariant.boundary);
+            wallHit = raycastVisibleWall(
+              raycaster.ray,
+              wallSegments,
+              coord,
+              cutawayFactorRef.current
+            );
+          }
+        }
+
+        let wallPlacement = null;
+        if (wallHit) {
+          const itemHeightCm = getItemHeightCm(draft);
+          const directWallEval = evaluateWallPlacement({
+            item: draft,
+            wallSide: wallHit.segment.side,
+            offsetCm: wallHit.offsetCm - draft.width / 2,
+            elevationCm: wallHit.elevationCm - itemHeightCm / 2,
+            boundary: latestVariant.boundary,
+            otherItems: latestVariant.items,
+            openings: latestVariant.openings,
+          });
+          wallPlacement = directWallEval.valid
+            ? directWallEval
+            : findBestWallPlacement({
+                item: draft,
+                boundary: latestVariant.boundary,
+                otherItems: latestVariant.items,
+                openings: latestVariant.openings,
+                preferredWall: wallHit.segment.side,
+              });
+        } else {
+          wallPlacement = findBestWallPlacement({
+            item: draft,
+            boundary: latestVariant.boundary,
+            otherItems: latestVariant.items,
+            openings: latestVariant.openings,
+          });
+        }
+
+        if (!wallPlacement) {
+          latestUi.showToast(latestTr.tileGrid.wallNoSpace, 'error');
+          return;
+        }
+
+        const { id: _ignoredDraftId, ...newItemPayload } = draft;
+        void _ignoredDraftId;
+
+        const createdId = latestState.addItem({
+          ...newItemPayload,
+          x: wallPlacement.itemX,
+          y: wallPlacement.itemY,
+          rotation: wallPlacement.rotation,
+          elevationCm: wallPlacement.elevationCm,
+          wallSide: wallPlacement.wallSide,
+        });
+        latestUi.selectItem(createdId);
+        latestUi.showToast(latestTr.toasts.itemAdded, 'success');
+        return;
+      }
+
       const trySurface =
         zone === 'surface'
           ? !e.altKey
@@ -894,8 +1119,6 @@ export function Room3DScene({
       // Project screen drop point onto supporting tabletop or y = 0 floor plane
       let targetXCm = coord.centerXCm;
       let targetYCm = coord.centerYCm;
-      const gl = glRef.current;
-      const camera = cameraRef.current;
 
       if (gl && camera) {
         const rect = gl.domElement.getBoundingClientRect();
@@ -1086,6 +1309,8 @@ export function Room3DScene({
               issues={issues}
               snapGuides={snapGuides}
               tileDragPreview={tileDragPreview ?? catalogTilePreview}
+              wallDragPreview={wallDragPreview ?? catalogWallPreview}
+              cutawayFactorRef={cutawayFactorRef}
               cameraPreset={cameraPreset}
               onFloorClick={handleFloorClick}
               onOpeningPointerDown={handleOpeningPointerDown}
@@ -1102,7 +1327,8 @@ export function Room3DScene({
                 const preset = getPresetById(item.presetId);
                 const svgKind = preset?.svgKind ?? 'custom';
                 const isDraggingThis =
-                  activeDrag?.kind === 'item' && activeDrag.itemId === item.id;
+                  (activeDrag?.kind === 'item' || activeDrag?.kind === 'wall-item') &&
+                  activeDrag.itemId === item.id;
 
                 return (
                   <InteractiveFurnitureNode
@@ -1119,6 +1345,7 @@ export function Room3DScene({
                     lightingMood={roomStyle.lightingMood}
                     sceneTool={sceneTool}
                     spaceHeldRef={spaceHeldRef}
+                    cutawayFactorRef={cutawayFactorRef}
                     isSelected={selectedItemId === item.id}
                     isDraggingThis={isDraggingThis}
                     issueSeverity={itemIssueSeverityMap.get(item.id) ?? null}
@@ -1135,8 +1362,10 @@ export function Room3DScene({
               items={activeVariant.items}
               openings={activeVariant.openings}
               activeDrag={activeDrag}
+              cutawayFactorRef={cutawayFactorRef}
               onUpdateSnapGuides={setSnapGuides}
               onUpdateTilePreview={setTileDragPreview}
+              onUpdateWallPreview={setWallDragPreview}
               onEndDrag={handleEndDrag}
             />
 

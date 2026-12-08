@@ -142,6 +142,11 @@ export interface Translations {
     delete: string;
     lock: string;
     unlock: string;
+    wallMountLabel: string;
+    mountHeightLabel: string;
+    mountPresetLow: string;
+    mountPresetEye: string;
+    mountPresetHigh: string;
   };
   inspector: {
     title: string;
@@ -402,6 +407,9 @@ export interface Translations {
     dropBlockedDoor: string;
     rotateBlocked: string;
     placeNoSpace: string;
+    wallBlockedOpening: string;
+    wallNoSpace: string;
+    wallBadge: string;
     dragTileHint: string;
     roomGridSummary: (cols: number, rows: number) => string;
   };
@@ -535,6 +543,11 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       delete: 'Xóa',
       lock: 'Khóa',
       unlock: 'Mở khóa',
+      wallMountLabel: 'Gắn trên tường',
+      mountHeightLabel: 'Độ cao so với sàn',
+      mountPresetLow: 'Thấp',
+      mountPresetEye: 'Tầm mắt',
+      mountPresetHigh: 'Cao',
     },
     inspector: {
       title: 'Thuộc tính',
@@ -848,6 +861,9 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       dropBlockedDoor: 'Vị trí ô đích chắn vòng cung mở cửa, đã trả về ô cũ',
       rotateBlocked: 'Không đủ ô trống để xoay 90° tại vị trí này',
       placeNoSpace: 'Không còn đủ ô trống trong phòng cho món đồ này',
+      wallBlockedOpening: 'Vị trí trên tường bị vướng cửa hoặc cửa sổ.',
+      wallNoSpace: 'Không còn khoảng tường trống cho món đồ này.',
+      wallBadge: 'Treo tường',
       dragTileHint: 'Kéo đồ theo bước lưới đã chọn (5 / 10 / 25 cm) · Vùng xanh đặt được, vùng đỏ bị chắn',
       roomGridSummary: (cols: number, rows: number) => `${cols} × ${rows} ô`,
     },
@@ -980,6 +996,11 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       delete: 'Delete',
       lock: 'Lock',
       unlock: 'Unlock',
+      wallMountLabel: 'Mounted wall',
+      mountHeightLabel: 'Height from floor',
+      mountPresetLow: 'Low',
+      mountPresetEye: 'Eye level',
+      mountPresetHigh: 'High',
     },
     inspector: {
       title: 'Inspector',
@@ -1293,6 +1314,9 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       dropBlockedDoor: 'Target tiles block a door swing, returned to previous tiles',
       rotateBlocked: 'Not enough free tiles to rotate 90° here',
       placeNoSpace: 'Not enough free tiles left in the room for this item',
+      wallBlockedOpening: 'Wall spot is blocked by a door or window.',
+      wallNoSpace: 'No free wall space available for this item.',
+      wallBadge: 'Wall-mounted',
       dragTileHint: 'Drag items on the active grid step (5 / 10 / 25 cm) · Green fits, red is blocked',
       roomGridSummary: (cols: number, rows: number) => `${cols} × ${rows} tiles`,
     },

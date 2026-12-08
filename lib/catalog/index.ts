@@ -7,6 +7,7 @@ import type {
   PlacedItem,
   RoomStyle,
   WallFinishId,
+  WallSide,
   WorkspaceMode,
 } from '../geometry/types';
 import {
@@ -33,6 +34,7 @@ export interface CatalogCategory {
 export const ROOM_CATEGORIES: CatalogCategory[] = [
   { id: 'decor', label: { vi: 'Trang trí', en: 'Decor' } },
   { id: 'tabletop', label: { vi: 'Đồ để bàn', en: 'Tabletop' } },
+  { id: 'wall', label: { vi: 'Treo tường', en: 'Wall' } },
   { id: 'sleep', label: { vi: 'Giường ngủ', en: 'Sleep' } },
   { id: 'storage', label: { vi: 'Lưu trữ', en: 'Storage' } },
   { id: 'living', label: { vi: 'Làm việc & tiếp khách', en: 'Work & living' } },
@@ -218,6 +220,7 @@ export interface CreateItemFromPresetOptions {
   height?: number;
   elevationCm?: number;
   supportItemId?: string;
+  wallSide?: WallSide;
   placementZone?: ItemPlacementZone;
   label?: string;
   color?: string;
@@ -248,6 +251,7 @@ export function createPlacedItemFromPreset(
     preset.defaultHeight ??
     getDefaultHeightForSvgKind(preset.svgKind);
 
+  const elevationCm = options.elevationCm ?? preset.defaultElevationCm;
   const placementZone = options.placementZone ?? preset.placementZone;
 
   return {
@@ -261,8 +265,9 @@ export function createPlacedItemFromPreset(
     depth: options.depth ?? preset.defaultDepth,
     height,
     rotation: options.rotation ?? 0,
-    ...(options.elevationCm !== undefined ? { elevationCm: options.elevationCm } : {}),
+    ...(elevationCm !== undefined && elevationCm > 0 ? { elevationCm } : {}),
     ...(options.supportItemId !== undefined ? { supportItemId: options.supportItemId } : {}),
+    ...(options.wallSide !== undefined ? { wallSide: options.wallSide } : {}),
     ...(placementZone ? { placementZone } : {}),
     ...(clearance ? { clearance } : {}),
     color: options.color ?? preset.defaultColor,
