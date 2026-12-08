@@ -1,58 +1,59 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect width="64" height="64" rx="16" fill="#C2411D" />
-  <rect x="2.5" y="2.5" width="59" height="59" rx="13.5" stroke="#F8E7DC" stroke-opacity="0.28" stroke-width="1.5" />
+  <defs>
+    <linearGradient id="bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D94F26" />
+      <stop offset="100%" stop-color="#A63516" />
+    </linearGradient>
+    <linearGradient id="windowGlow" x1="17" y1="18" x2="27" y2="33" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFF0C2" />
+      <stop offset="100%" stop-color="#FFAC4B" />
+    </linearGradient>
+  </defs>
 
-  <!-- Isometric mini-room diorama -->
-  <!-- Left back wall -->
-  <path
-    d="M32 13L13 23.5V41.5L32 31V13Z"
-    fill="#FCFBF8"
-    stroke="#3A2820"
-    stroke-width="2.2"
-    stroke-linejoin="round"
-  />
-  <!-- Right back wall -->
-  <path
-    d="M32 13L51 23.5V41.5L32 31V13Z"
-    fill="#EFE7D8"
-    stroke="#3A2820"
-    stroke-width="2.2"
-    stroke-linejoin="round"
-  />
-  <!-- Warm honey oak floor -->
-  <path
-    d="M32 31L51 41.5L32 52L13 41.5L32 31Z"
-    fill="#D9A875"
-    stroke="#3A2820"
-    stroke-width="2.2"
-    stroke-linejoin="round"
-  />
+  <!-- Rounded Persimmon app badge -->
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#bg)" />
+  <rect x="3.25" y="3.25" width="57.5" height="57.5" rx="13.75" stroke="#1E1B2E" stroke-opacity="0.2" stroke-width="2.5" />
 
-  <!-- Sunlit window on left wall -->
-  <path
-    d="M17.5 24.5L26 19.8V28.5L17.5 33.2V24.5Z"
-    fill="#F5DFD0"
-    stroke="#3A2820"
-    stroke-width="1.6"
-    stroke-linejoin="round"
-  />
-  <path d="M21.8 22.1V30.8" stroke="#3A2820" stroke-width="1.3" stroke-linecap="round" />
+  <!-- Grounded diorama plinth / floor slab thickness (locks top-down cutaway perspective) -->
+  <polygon points="12,39 32,49.5 32,55 12,44.5" fill="#352F4D" />
+  <polygon points="32,49.5 52,39 52,44.5 32,55" fill="#1E1B2E" />
 
-  <!-- Cozy sage rug on floor -->
-  <path
-    d="M32 36L42 41.5L32 47L22 41.5L32 36Z"
-    fill="#8EA88E"
-    stroke="#3A2820"
-    stroke-width="1.6"
-    stroke-linejoin="round"
-  />
+  <!-- Left interior wall (sunlit washi-ivory) -->
+  <polygon points="32,10 12,20.5 12,39 32,28.5" fill="#FCFBF8" />
 
-  <!-- Tiny warm bed/accent block against right wall -->
-  <path
-    d="M35 29.5L44.5 34.8L40 37.3L30.5 32L35 29.5Z"
-    fill="#FCFBF8"
-    stroke="#3A2820"
-    stroke-width="1.6"
-    stroke-linejoin="round"
-  />
+  <!-- Right interior wall (soft shaded cream) -->
+  <polygon points="32,10 52,20.5 52,39 32,28.5" fill="#E6DDD0" />
+
+  <!-- Interior wood floor -->
+  <polygon points="32,28.5 12,39 32,49.5 52,39" fill="#E8AE6E" />
+
+  <!-- Golden-hour sunlight cast across the floor from the window -->
+  <polygon points="27.5,31 17.5,36.2 29,42.3 39,37" fill="#FFE7B8" fill-opacity="0.78" />
+
+  <!-- Isometric window on left interior wall -->
+  <polygon points="27.5,16.5 17.5,21.8 17.5,31.2 27.5,25.9" fill="url(#windowGlow)" stroke="#1E1B2E" stroke-width="2" stroke-linejoin="round" />
+  <line x1="22.5" y1="19.1" x2="22.5" y2="28.5" stroke="#1E1B2E" stroke-width="1.6" />
+
+  <!-- Mini cel-shaded cozy bed / furniture piece tucked into right corner (reinforces room scale & floor plane) -->
+  <!-- Top face -->
+  <polygon points="37,31.2 46,36 41,38.6 32,33.8" fill="#C2411D" />
+  <!-- Pillow highlight -->
+  <polygon points="37,31.2 40.5,33 35.5,35.6 32,33.8" fill="#FCFBF8" />
+  <!-- Front-left face -->
+  <polygon points="32,33.8 41,38.6 41,42.2 32,37.4" fill="#9E3114" />
+  <!-- Front-right face -->
+  <polygon points="41,38.6 46,36 46,39.6 41,42.2" fill="#7D240D" />
+  <!-- Furniture crisp ink outline -->
+  <polygon points="37,31.2 46,36 46,39.6 41,42.2 32,37.4 32,33.8" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round" />
+
+  <!-- Interior corner ink seams -->
+  <line x1="32" y1="10" x2="32" y2="28.5" stroke="#1E1B2E" stroke-width="2.2" stroke-linecap="round" />
+  <line x1="32" y1="28.5" x2="12" y2="39" stroke="#1E1B2E" stroke-width="2.2" stroke-linecap="round" />
+  <line x1="32" y1="28.5" x2="52" y2="39" stroke="#1E1B2E" stroke-width="2.2" stroke-linecap="round" />
+
+  <!-- Floor front edge line (separates floor surface from diorama base slab) -->
+  <polyline points="12,39 32,49.5 52,39" stroke="#1E1B2E" stroke-width="2.2" stroke-linejoin="round" />
+
+  <!-- Outer cel-shaded diorama silhouette -->
+  <polygon points="32,10 12,20.5 12,44.5 32,55 52,44.5 52,20.5" stroke="#1E1B2E" stroke-width="2.8" stroke-linejoin="round" />
 </svg>
