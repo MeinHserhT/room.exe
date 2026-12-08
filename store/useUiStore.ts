@@ -1,8 +1,14 @@
 import { create } from 'zustand';
 import type { CameraPreset, LightingMood, Locale } from '../lib/geometry/types';
+import {
+  DEFAULT_GRID_STEP_CM,
+  GRID_STEP_OPTIONS,
+  type GridStepCm,
+} from '../lib/geometry/tileGrid';
 
 export const THEME_STORAGE_KEY = 'room-exe-theme';
 export const LOCALE_STORAGE_KEY = 'room-exe-locale';
+export const GRID_STEP_STORAGE_KEY = 'room-exe-grid-step';
 export const MIN_ZOOM = 0.25;
 export const MAX_ZOOM = 4;
 
@@ -36,6 +42,7 @@ export interface UiStoreState {
   pan: PanOffset;
   fitRequestCount: number;
   showGrid: boolean;
+  gridStepCm: GridStepCm;
   showClearance: boolean;
   showMeasurements: boolean;
   showIssues: boolean;
@@ -62,6 +69,9 @@ export interface UiStoreActions {
   setPan: (pan: PanOffset) => void;
   requestFitToScreen: () => void;
   toggleGrid: () => void;
+  setShowGrid: (show: boolean) => void;
+  setGridStepCm: (step: GridStepCm) => void;
+  cycleGridStepCm: () => GridStepCm;
   toggleClearance: () => void;
   toggleMeasurements: () => void;
   toggleIssues: () => void;
@@ -95,6 +105,10 @@ let themeSwitchRaf2: number | null = null;
 function clampZoom(value: number): number {
   if (!Number.isFinite(value)) return 1;
   return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, value));
+}
+
+function isValidGridStep(value: unknown): value is GridStepCm {
+  return value === 5 || value === 10 || value === 25;
 }
 
 function applyThemeToDom(theme: ThemeMode, instantSwitch: boolean): void {
@@ -191,6 +205,19 @@ function readStoredLocale(): Locale {
   return 'vi';
 }
 
+function readStoredGridStep(): GridStepCm {
+  if (typeof window === 'undefined') return DEFAULT_GRID_STEP_CM;
+  try {
+    const stored = window.localStorage.getItem(GRID_STEP_STORAGE_KEY);
+    if (stored === '5') return 5;
+    if (stored === '10') return 10;
+    if (stored === '25') return 25;
+  } catch {
+    // Ignore storage read failure
+  }
+  return DEFAULT_GRID_STEP_CM;
+}
+
 export const useUiStore = create<UiStore>((set, get) => ({
   selectedItemId: null,
   selectedOpeningId: null,
@@ -198,6 +225,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
   pan: { x: 0, y: 0 },
   fitRequestCount: 0,
   showGrid: false,
+  gridStepCm: DEFAULT_GRID_STEP_CM,
   showClearance: true,
   showMeasurements: true,
   showIssues: true,
@@ -255,6 +283,25 @@ export const useUiStore = create<UiStore>((set, get) => ({
     set((state) => ({ showGrid: !state.showGrid }));
   },
 
+  setShowGrid: (showGrid) => {
+    set({ showGrid });
+  },
+
+  setGridStepCm: (step) => {
+    if (!isValidGridStep(step)) return;
+    persistStorage(GRID_STEP_STORAGE_KEY, String(step));
+    set({ gridStepCm: step });
+  },
+
+  cycleGridStepCm: () => {
+    const current = get().gridStepCm;
+    const idx = GRID_STEP_OPTIONS.indexOf(current);
+    const next =
+      GRID_STEP_OPTIONS[(idx + 1) % GRID_STEP_OPTIONS.length] ?? DEFAULT_GRID_STEP_CM;
+    get().setGridStepCm(next);
+    return next;
+  },
+
   toggleClearance: () => {
     set((state) => ({ showClearance: !state.showClearance }));
   },
@@ -279,13 +326,14 @@ export const useUiStore = create<UiStore>((set, get) => ({
     if (typeof window === 'undefined') return;
     const theme = readStoredTheme();
     const locale = readStoredLocale();
+    const gridStepCm = readStoredGridStep();
 
     applyThemeToDom(theme, false);
     if (typeof document !== 'undefined') {
       document.documentElement.lang = locale;
     }
 
-    set({ theme, locale });
+    set({ theme, locale, gridStepCm });
   },
 
   setTheme: (theme) => {

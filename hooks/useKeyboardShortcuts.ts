@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect } from 'react';
-import { GRID_CELL_CM } from '@/lib/geometry';
 import { getTranslations } from '@/lib/i18n';
 import { getActiveVariant, useLayoutStore } from '@/store/useLayoutStore';
 import { useUiStore } from '@/store/useUiStore';
@@ -23,9 +22,10 @@ function isEditableElement(target: EventTarget | null): boolean {
  * - Ctrl/Cmd+Z: Undo
  * - Ctrl/Cmd+Shift+Z or Ctrl+Y: Redo
  * - R: Rotate selected item +90 deg
+ * - G: Cycle placement grid step (5 cm / 10 cm / 25 cm)
  * - Delete / Backspace: Remove selected item or wall opening
  * - Ctrl/Cmd+D: Duplicate selected item
- * - Arrow keys: Nudge selected item by 25 cm / 1 tile (50 cm / 2 tiles with Shift)
+ * - Arrow keys: Nudge selected item by active grid step (2x with Shift)
  * - 1 / 2 / 3: Switch camera preset (diorama / eye-level / top-down)
  * - 0: Reset 3D camera view
  * - Q / E: Orbit 3D camera -90 / +90 deg
@@ -107,7 +107,7 @@ export function useKeyboardShortcuts(): void {
         return;
       }
 
-      // Camera presets: 1 (diorama), 2 (eye-level), 3 (top-down), 0 (reset), Q/E (orbit 90 deg)
+      // Camera presets & grid step cycle: 1/2/3/0, Q/E, G
       if (!e.shiftKey) {
         if (e.key === '1') {
           e.preventDefault();
@@ -137,6 +137,15 @@ export function useKeyboardShortcuts(): void {
         if (keyLower === 'e') {
           e.preventDefault();
           ui.orbitCameraBy(90);
+          return;
+        }
+        if (keyLower === 'g') {
+          e.preventDefault();
+          const nextStep = ui.cycleGridStepCm();
+          ui.showToast(
+            getTranslations(ui.locale).gridControls.stepToast(nextStep),
+            'info',
+          );
           return;
         }
       }
@@ -177,7 +186,7 @@ export function useKeyboardShortcuts(): void {
         return;
       }
 
-      // Arrow keys: Nudge selected item by 25 cm / 1 tile (50 cm / 2 tiles with Shift)
+      // Arrow keys: Nudge selected item by active grid step (2x with Shift)
       if (
         e.key === 'ArrowUp' ||
         e.key === 'ArrowDown' ||
@@ -192,7 +201,7 @@ export function useKeyboardShortcuts(): void {
         if (!target || target.locked) return;
 
         e.preventDefault();
-        const step = e.shiftKey ? GRID_CELL_CM * 2 : GRID_CELL_CM;
+        const step = e.shiftKey ? ui.gridStepCm * 2 : ui.gridStepCm;
         const dx =
           e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
         const dy =

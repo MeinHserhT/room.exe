@@ -4,10 +4,12 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import {
+  BASE_GRID_CM,
   clampOpeningOffset,
-  evaluateTilePlacement,
+  evaluatePlacementAtCm,
+  getItemEffectiveTileSize,
   getWallSegments,
-  GRID_CELL_CM,
+  snapCoordToGridStep,
   type SnapGuideLine,
   type TileFootprint,
   type TilePlacementEvaluation,
@@ -41,10 +43,11 @@ function buildWallFlushGuides(
   footprint: TileFootprint,
   wallSegments: WallSegment[]
 ): SnapGuideLine[] {
-  const minX = footprint.col * GRID_CELL_CM;
-  const maxX = (footprint.col + footprint.cols) * GRID_CELL_CM;
-  const minY = footprint.row * GRID_CELL_CM;
-  const maxY = (footprint.row + footprint.rows) * GRID_CELL_CM;
+  const cellCm = footprint.cellCm;
+  const minX = footprint.col * cellCm;
+  const maxX = (footprint.col + footprint.cols) * cellCm;
+  const minY = footprint.row * cellCm;
+  const maxY = (footprint.row + footprint.rows) * cellCm;
   const eps = 0.01;
   const guides: SnapGuideLine[] = [];
 
@@ -127,9 +130,25 @@ export function DragController3D({
   const { camera, gl } = useThree();
   const coord = useMemo(() => createRoomCoordSystem(boundary), [boundary]);
   const wallSegments = useMemo(() => getWallSegments(boundary), [boundary]);
+  const { wallXPositions, wallYPositions } = useMemo(() => {
+    const xs = new Set<number>();
+    const ys = new Set<number>();
+    for (const seg of wallSegments) {
+      if (seg.orientation === 'vertical') {
+        xs.add(seg.start.x);
+      } else {
+        ys.add(seg.start.y);
+      }
+    }
+    return {
+      wallXPositions: Array.from(xs),
+      wallYPositions: Array.from(ys),
+    };
+  }, [wallSegments]);
+
   const finishedRef = useRef(false);
   const latestEvaluationRef = useRef<TilePlacementEvaluation | null>(null);
-  const lastTileCoordRef = useRef<{ col: number; row: number } | null>(null);
+  const lastSnappedCmRef = useRef<{ minXCm: number; minYCm: number } | null>(null);
   const hasMovedTileRef = useRef(false);
   const raycasterRef = useRef(new THREE.Raycaster());
   const ndcRef = useRef(new THREE.Vector2());
@@ -147,14 +166,14 @@ export function DragController3D({
     finishedRef.current = false;
     if (activeDrag?.kind === 'item') {
       latestEvaluationRef.current = activeDrag.initialEvaluation;
-      lastTileCoordRef.current = {
-        col: activeDrag.originFootprint.col,
-        row: activeDrag.originFootprint.row,
+      lastSnappedCmRef.current = {
+        minXCm: activeDrag.originFootprint.col * activeDrag.originFootprint.cellCm,
+        minYCm: activeDrag.originFootprint.row * activeDrag.originFootprint.cellCm,
       };
       hasMovedTileRef.current = false;
     } else {
       latestEvaluationRef.current = null;
-      lastTileCoordRef.current = null;
+      lastSnappedCmRef.current = null;
       hasMovedTileRef.current = false;
     }
   }, [activeDrag]);
@@ -190,7 +209,7 @@ export function DragController3D({
       }
 
       latestEvaluationRef.current = null;
-      lastTileCoordRef.current = null;
+      lastSnappedCmRef.current = null;
       hasMovedTileRef.current = false;
       onUpdateSnapGuides([]);
       onUpdateTilePreview(null);
@@ -227,31 +246,32 @@ export function DragController3D({
         const item = currentItems.find((entry) => entry.id === activeDrag.itemId);
         if (!item) return;
 
+        const gridStepCm = useUiStore.getState().gridStepCm;
+        const { effWidthCm, effDepthCm } = getItemEffectiveTileSize(item, BASE_GRID_CM);
         const rawMinX = hitCm.x + activeDrag.offsetMinXCm;
         const rawMinY = hitCm.y + activeDrag.offsetMinYCm;
-        const col = Math.round(rawMinX / GRID_CELL_CM);
-        const row = Math.round(rawMinY / GRID_CELL_CM);
+        const minXCm = snapCoordToGridStep(rawMinX, effWidthCm, gridStepCm, wallXPositions);
+        const minYCm = snapCoordToGridStep(rawMinY, effDepthCm, gridStepCm, wallYPositions);
 
         if (
-          lastTileCoordRef.current &&
-          lastTileCoordRef.current.col === col &&
-          lastTileCoordRef.current.row === row
+          lastSnappedCmRef.current &&
+          lastSnappedCmRef.current.minXCm === minXCm &&
+          lastSnappedCmRef.current.minYCm === minYCm
         ) {
           return;
         }
 
-        lastTileCoordRef.current = { col, row };
-        if (
-          col !== activeDrag.originFootprint.col ||
-          row !== activeDrag.originFootprint.row
-        ) {
+        lastSnappedCmRef.current = { minXCm, minYCm };
+        const originMinXCm = activeDrag.originFootprint.col * activeDrag.originFootprint.cellCm;
+        const originMinYCm = activeDrag.originFootprint.row * activeDrag.originFootprint.cellCm;
+        if (minXCm !== originMinXCm || minYCm !== originMinYCm) {
           hasMovedTileRef.current = true;
         }
 
-        const evaluation = evaluateTilePlacement({
+        const evaluation = evaluatePlacementAtCm({
           item,
-          col,
-          row,
+          minXCm,
+          minYCm,
           boundary,
           otherItems: currentItems,
           openings: currentOpenings,
@@ -327,6 +347,8 @@ export function DragController3D({
     onUpdateSnapGuides,
     onUpdateTilePreview,
     wallSegments,
+    wallXPositions,
+    wallYPositions,
   ]);
 
   // Safety cleanup if component unmounts mid-drag

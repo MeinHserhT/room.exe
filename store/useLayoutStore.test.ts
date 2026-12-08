@@ -657,7 +657,7 @@ describe('useLayoutStore', () => {
     assert.equal(unchanged.y, 0);
   });
 
-  it('steps nudgeItem in 25 cm tile increments and refuses occupied or out-of-bounds tiles', () => {
+  it('steps nudgeItem in 5 / 10 / 25 / 50 cm increments and refuses occupied or out-of-bounds tiles', () => {
     const firstId = useLayoutStore.getState().addItem(
       createBaseItem({ x: 50, y: 50, width: 50, depth: 50, rotation: 0 }),
     );
@@ -666,32 +666,39 @@ describe('useLayoutStore', () => {
       createBaseItem({ x: 100, y: 50, width: 50, depth: 50, rotation: 0 }),
     );
 
-    // Stepping right onto occupied tile must fail with zero history push
+    // Stepping right by 5 cm onto occupied cell must fail with zero history push
     const pastBeforeBlocked = useLayoutStore.getState().past.length;
-    assert.equal(useLayoutStore.getState().nudgeItem(firstId, 25, 0), false);
+    assert.equal(useLayoutStore.getState().nudgeItem(firstId, 5, 0), false);
     assert.equal(useLayoutStore.getState().past.length, pastBeforeBlocked);
     assert.equal(getActiveVariant(useLayoutStore.getState()).items[0]?.x, 50);
 
-    // Stepping down 2 tiles (50 cm) onto free tiles succeeds
+    // Fine 5 cm nudge left and down
+    assert.equal(useLayoutStore.getState().nudgeItem(firstId, -5, 0), true);
+    assert.equal(getActiveVariant(useLayoutStore.getState()).items[0]?.x, 45);
+    assert.equal(useLayoutStore.getState().nudgeItem(firstId, 0, 10), true);
+    assert.equal(getActiveVariant(useLayoutStore.getState()).items[0]?.y, 60);
+
+    // Coarse 25 cm and 50 cm nudges
+    assert.equal(useLayoutStore.getState().nudgeItem(firstId, 0, 25), true);
+    assert.equal(getActiveVariant(useLayoutStore.getState()).items[0]?.y, 85);
     assert.equal(useLayoutStore.getState().nudgeItem(firstId, 0, 50), true);
-    assert.equal(getActiveVariant(useLayoutStore.getState()).items[0]?.x, 50);
-    assert.equal(getActiveVariant(useLayoutStore.getState()).items[0]?.y, 100);
+    assert.equal(getActiveVariant(useLayoutStore.getState()).items[0]?.y, 135);
 
     // Stepping past left wall fails cleanly
-    assert.equal(useLayoutStore.getState().nudgeItem(firstId, -75, 0), false);
-    assert.equal(getActiveVariant(useLayoutStore.getState()).items[0]?.x, 50);
+    assert.equal(useLayoutStore.getState().nudgeItem(firstId, -50, 0), false);
+    assert.equal(getActiveVariant(useLayoutStore.getState()).items[0]?.x, 45);
   });
 
-  it('quantizes rect and l-shape boundaries to exact 25 cm multiples in updateBoundary', () => {
+  it('quantizes rect and l-shape boundaries to exact 5 cm multiples in updateBoundary', () => {
     useLayoutStore.getState().updateBoundary({
       type: 'rect',
-      width: 360,
-      height: 420,
+      width: 362,
+      height: 418,
     });
     assert.deepEqual(getActiveVariant(useLayoutStore.getState()).boundary, {
       type: 'rect',
-      width: 350,
-      height: 425,
+      width: 360,
+      height: 420,
     });
 
     useLayoutStore.getState().updateBoundary({
@@ -704,16 +711,16 @@ describe('useLayoutStore', () => {
     });
     assert.deepEqual(getActiveVariant(useLayoutStore.getState()).boundary, {
       type: 'l-shape',
-      width: 350,
-      height: 425,
-      cutWidth: 125,
-      cutHeight: 150,
+      width: 360,
+      height: 420,
+      cutWidth: 115,
+      cutHeight: 140,
       cutCorner: 'tr',
     });
   });
 
   it('places duplicateItem on nearest free tiles without overlapping and returns null when room is full', () => {
-    // 100x100 room (4x4 tiles)
+    // 100x100 room
     useLayoutStore.getState().updateBoundary({ type: 'rect', width: 100, height: 100 });
     const firstId = useLayoutStore.getState().addItem(
       createBaseItem({ x: 0, y: 0, width: 50, depth: 100, rotation: 0 }),
@@ -739,19 +746,25 @@ describe('useLayoutStore', () => {
     assert.equal(useLayoutStore.getState().past.length, pastBeforeFull);
   });
 
-  it('quantizes updateItem width/depth to 25 cm tiles, auto-slides near walls, and keeps previewUpdateItem raw', () => {
+  it('quantizes updateItem width/depth to 5 cm increments with 20 cm minimum, auto-slides near walls, and keeps previewUpdateItem raw', () => {
     useLayoutStore.getState().updateBoundary({ type: 'rect', width: 200, height: 200 });
     // Place 75x50 item flush against the right wall (x=125..200)
     const itemId = useLayoutStore.getState().addItem(
       createBaseItem({ x: 125, y: 50, width: 75, depth: 50, rotation: 0 }),
     );
 
-    // Resize width to 112 cm -> quantizes to 100 cm and auto-slides left to x=100
+    // Resize width to 112 cm -> quantizes to 110 cm and auto-slides left to x=90 (flush with 200 cm wall)
     const ok = useLayoutStore.getState().updateItem(itemId, { width: 112 });
     assert.equal(ok, true);
     const resized = getActiveVariant(useLayoutStore.getState()).items[0]!;
-    assert.equal(resized.width, 100);
-    assert.equal(resized.x, 100);
+    assert.equal(resized.width, 110);
+    assert.equal(resized.x, 90);
+
+    // Resize below 20 cm clamps cleanly to 20 cm minimum
+    assert.equal(useLayoutStore.getState().updateItem(itemId, { width: 12, depth: 15 }), true);
+    const minClamped = getActiveVariant(useLayoutStore.getState()).items[0]!;
+    assert.equal(minClamped.width, 20);
+    assert.equal(minClamped.depth, 20);
 
     // previewUpdateItem remains unquantized for live drag previews
     useLayoutStore.getState().beginInteraction();
@@ -800,5 +813,77 @@ describe('useUiStore 3D stage state', () => {
     // Reset defaults for cleanliness
     ui.setCameraPreset('diorama');
     ui.setCatalogTab('furniture');
+  });
+
+  it('cycles gridStepCm (5 -> 10 -> 25 -> 5), manages showGrid, and persists/hydrates gridStepCm safely', () => {
+    const storage = new Map<string, string>();
+    const previousWindow = globalThis.window;
+
+    Object.defineProperty(globalThis, 'window', {
+      value: {
+        localStorage: {
+          getItem: (key: string) => storage.get(key) ?? null,
+          setItem: (key: string, val: string) => {
+            storage.set(key, val);
+          },
+          removeItem: (key: string) => {
+            storage.delete(key);
+          },
+        },
+      },
+      configurable: true,
+    });
+
+    try {
+      const ui = useUiStore.getState();
+      assert.equal(ui.gridStepCm, 5);
+      assert.equal(ui.showGrid, false);
+
+      // setShowGrid / toggleGrid
+      ui.setShowGrid(true);
+      assert.equal(useUiStore.getState().showGrid, true);
+      ui.setShowGrid(false);
+      assert.equal(useUiStore.getState().showGrid, false);
+
+      // cycleGridStepCm: 5 -> 10 -> 25 -> 5 and persists to localStorage
+      assert.equal(ui.cycleGridStepCm(), 10);
+      assert.equal(useUiStore.getState().gridStepCm, 10);
+      assert.equal(storage.get('room-exe-grid-step'), '10');
+
+      assert.equal(ui.cycleGridStepCm(), 25);
+      assert.equal(useUiStore.getState().gridStepCm, 25);
+      assert.equal(storage.get('room-exe-grid-step'), '25');
+
+      assert.equal(ui.cycleGridStepCm(), 5);
+      assert.equal(useUiStore.getState().gridStepCm, 5);
+      assert.equal(storage.get('room-exe-grid-step'), '5');
+
+      // hydratePreferences loads valid stored gridStepCm
+      storage.set('room-exe-grid-step', '25');
+      ui.hydratePreferences();
+      assert.equal(useUiStore.getState().gridStepCm, 25);
+
+      storage.set('room-exe-grid-step', '10');
+      ui.hydratePreferences();
+      assert.equal(useUiStore.getState().gridStepCm, 10);
+
+      // hydratePreferences strictly validates stored value and falls back to 5
+      storage.set('room-exe-grid-step', '15');
+      ui.hydratePreferences();
+      assert.equal(useUiStore.getState().gridStepCm, 5);
+
+      storage.set('room-exe-grid-step', 'invalid');
+      ui.hydratePreferences();
+      assert.equal(useUiStore.getState().gridStepCm, 5);
+
+      // Reset cleanly
+      ui.setGridStepCm(5);
+      ui.setShowGrid(false);
+    } finally {
+      Object.defineProperty(globalThis, 'window', {
+        value: previousWindow,
+        configurable: true,
+      });
+    }
   });
 });

@@ -28,14 +28,12 @@ import {
   getStyleVariantsForSvgKind,
 } from '@/lib/catalog';
 import {
-  GRID_CELL_CM,
+  BASE_GRID_CM,
   clampOpeningOffset,
-  formatTileDimensions,
   getBoundaryAreaCm2,
-  getRoomGridDimensions,
   getWallSegments,
   normalizeQuarterRotation,
-  quantizeSizeToGrid,
+  quantizeCmToStep,
   type QuarterRotation,
 } from '@/lib/geometry';
 import type {
@@ -89,6 +87,8 @@ const DOOR_SWINGS: DoorSwing[] = [
 const QUARTER_ROTATIONS: QuarterRotation[] = [0, 90, 180, 270];
 const LIGHTING_MOODS: LightingMood[] = ['morning', 'afternoon', 'night'];
 const MAX_PRICE = 1_000_000_000_000;
+const MIN_FURNITURE_DIM_CM = 20;
+const MAX_FURNITURE_DIM_CM = 500;
 
 function isDarkHex(hex: string): boolean {
   const cleaned = hex.replace('#', '');
@@ -149,10 +149,8 @@ function DraftLengthInput({
     const parsed = parseDraftLengthCm(draft, unit);
     if (parsed !== null && Number.isFinite(parsed)) {
       let clamped = Math.min(maxCm, Math.max(minCm, parsed));
-      if (stepCm === GRID_CELL_CM) {
-        const minCells = Math.max(1, Math.round(minCm / GRID_CELL_CM));
-        const maxCells = Math.max(minCells, Math.floor(maxCm / GRID_CELL_CM));
-        clamped = quantizeSizeToGrid(clamped, minCells, maxCells);
+      if (stepCm !== undefined && stepCm > 0) {
+        clamped = quantizeCmToStep(clamped, stepCm, minCm, maxCm);
       }
       const accepted = onCommitCm(clamped);
       if (accepted === false) {
@@ -209,7 +207,7 @@ function DraftLengthInput({
         </span>
       </div>
       {helperText && (
-        <p className="mt-1 font-mono text-[0.75rem] tabular-nums text-muted">
+        <p className="mt-1 font-mono text-[0.8125rem] tabular-nums text-muted">
           {helperText}
         </p>
       )}
@@ -278,14 +276,7 @@ function ItemQuickSwap({
     getDefaultHeightForSvgKind(svgKind);
 
   const currentQuarterRotation = normalizeQuarterRotation(item.rotation);
-  const widthTiles = Math.max(1, Math.round(item.width / GRID_CELL_CM));
-  const depthTiles = Math.max(1, Math.round(item.depth / GRID_CELL_CM));
-  const itemFootprintLabel = formatTileDimensions(
-    item.width,
-    item.depth,
-    locale,
-    currentQuarterRotation,
-  );
+  const itemDimensionsLabel = formatDimensions(item.width, item.depth, unit);
 
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [labelDraft, setLabelDraft] = useState(item.label);
@@ -423,9 +414,9 @@ function ItemQuickSwap({
             className="h-8 w-full truncate rounded-[var(--radius-inner)] border border-transparent bg-transparent px-1.5 text-[0.9375rem] font-semibold tracking-[-0.015em] text-ink transition-[background-color,border-color] ui-ease hover:bg-surface focus:border-border-strong focus:bg-panel"
           />
           <p className="mt-0.5 flex flex-wrap items-center gap-1.5 px-1.5 font-mono text-[0.8125rem] tabular-nums text-muted">
-            <span className="font-medium text-accent">{itemFootprintLabel}</span>
+            <span className="font-medium text-ink">{itemDimensionsLabel}</span>
             <span aria-hidden="true">·</span>
-            <span>{formatDimensions(item.width, item.depth, unit)}</span>
+            <span>{formatLength(effectiveHeightCm, unit)}</span>
           </p>
           {item.customModelName && (
             <p className="mt-0.5 flex items-center gap-1 px-1.5 text-[0.8125rem] text-muted">
@@ -524,12 +515,6 @@ function ItemQuickSwap({
               {sameCategoryPresets.map((preset) => (
                 <option key={preset.id} value={preset.id}>
                   {preset.name[locale]} (
-                  {formatTileDimensions(
-                    preset.defaultWidth,
-                    preset.defaultDepth,
-                    locale,
-                  )}{' '}
-                  ·{' '}
                   {formatDimensions(
                     preset.defaultWidth,
                     preset.defaultDepth,
@@ -648,7 +633,7 @@ function ItemQuickSwap({
             <span className="truncate">{tr.quickSwap.detailsAndSize}</span>
             <span className="flex shrink-0 items-center gap-1.5">
               <span className="font-mono text-[0.8125rem] font-normal tabular-nums text-muted">
-                {itemFootprintLabel}
+                {itemDimensionsLabel}
               </span>
               <ChevronDown
                 aria-hidden="true"
@@ -673,10 +658,9 @@ function ItemQuickSwap({
                     label={tr.inspector.widthLabel}
                     valueCm={item.width}
                     unit={unit}
-                    minCm={GRID_CELL_CM}
-                    maxCm={1000}
-                    stepCm={GRID_CELL_CM}
-                    helperText={`${widthTiles} ${tr.tileGrid.tileUnit}`}
+                    minCm={MIN_FURNITURE_DIM_CM}
+                    maxCm={MAX_FURNITURE_DIM_CM}
+                    stepCm={BASE_GRID_CM}
                     disabled={Boolean(item.locked)}
                     onCommitCm={(nextCm) => {
                       const ok = updateItem(item.id, { width: nextCm });
@@ -691,10 +675,9 @@ function ItemQuickSwap({
                     label={tr.inspector.depthLabel}
                     valueCm={item.depth}
                     unit={unit}
-                    minCm={GRID_CELL_CM}
-                    maxCm={1000}
-                    stepCm={GRID_CELL_CM}
-                    helperText={`${depthTiles} ${tr.tileGrid.tileUnit}`}
+                    minCm={MIN_FURNITURE_DIM_CM}
+                    maxCm={MAX_FURNITURE_DIM_CM}
+                    stepCm={BASE_GRID_CM}
                     disabled={Boolean(item.locked)}
                     onCommitCm={(nextCm) => {
                       const ok = updateItem(item.id, { depth: nextCm });
@@ -1120,6 +1103,7 @@ export function QuickSwapContent({
   const selectedItemId = useUiStore((s) => s.selectedItemId);
   const selectedOpeningId = useUiStore((s) => s.selectedOpeningId);
   const locale = useUiStore((s) => s.locale);
+  const gridStepCm = useUiStore((s) => s.gridStepCm);
   const selectItem = useUiStore((s) => s.selectItem);
   const selectOpening = useUiStore((s) => s.selectOpening);
   const setFocusedIssueId = useUiStore((s) => s.setFocusedIssueId);
@@ -1282,12 +1266,9 @@ export function QuickSwapContent({
             </dd>
           </div>
           <div className="flex items-center justify-between py-2">
-            <dt className="text-muted">{tr.tileGrid.floorGridLabel}</dt>
+            <dt className="text-muted">{tr.gridControls.stepLabel}</dt>
             <dd className="font-mono text-[0.8125rem] tabular-nums text-ink">
-              {(() => {
-                const grid = getRoomGridDimensions(activeVariant.boundary);
-                return tr.tileGrid.roomGridSummary(grid.cols, grid.rows);
-              })()}
+              {gridStepCm} × {gridStepCm} cm
             </dd>
           </div>
           <div className="flex items-center justify-between py-2">

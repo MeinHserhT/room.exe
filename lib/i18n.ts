@@ -332,6 +332,16 @@ export interface Translations {
     cameraEyeLevel: string;
     cameraTopDown: string;
     cycleMood: string;
+    cycleGridStep: string;
+  };
+  gridControls: {
+    buttonAria: string;
+    popoverTitle: string;
+    stepLabel: string;
+    fullRoomLabel: string;
+    localOnlyHint: string;
+    shortcutHint: string;
+    stepToast: (step: number) => string;
   };
   toasts: {
     linkCopied: string;
@@ -630,8 +640,8 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
         br: 'Dưới phải',
       },
       previewAreaLabel: 'Diện tích sàn ước tính',
-      validationMinSize: 'Kích thước phòng cần từ 120 cm đến 2000 cm.',
-      validationCutTooLarge: 'Phần khuyết phải nhỏ hơn kích thước tổng và chừa tối thiểu 80 cm.',
+      validationMinSize: 'Kích thước phòng cần từ 150 cm đến 1200 cm.',
+      validationCutTooLarge: 'Phần khuyết từ 50 cm trở lên và chừa tối thiểu 75 cm cho tường còn lại.',
       applyButton: 'Cập nhật phòng',
     },
     budget: {
@@ -688,7 +698,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     scene3d: {
       loadingTitle: 'Đang dựng căn phòng 3D...',
       loadingHint: 'Chuẩn bị ánh sáng, nội thất và tỷ lệ thực tế',
-      dragHint: 'Kéo nền hoặc giữ Space để xoay 360° · Chuột phải di chuyển · Q/E xoay góc 90°',
+      dragHint: 'Kéo nền hoặc giữ Space xoay 360° · Q/E xoay 90° · G đổi bước lưới (5/10/25 cm)',
       dragHintMobile: 'Chạm đồ để chọn & kéo · Kéo nền để xoay 360°',
       tools: {
         arrange: 'Kéo đồ',
@@ -744,8 +754,8 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       rotate: 'Xoay món đồ 90°',
       duplicate: 'Nhân bản món đồ',
       delete: 'Xóa món đồ đang chọn',
-      nudge: 'Dịch chuyển 1 cm',
-      nudgeFast: 'Dịch chuyển 10 cm',
+      nudge: 'Dịch chuyển theo bước lưới (5 / 10 / 25 cm)',
+      nudgeFast: 'Dịch chuyển nhanh gấp đôi bước lưới',
       deselect: 'Bỏ chọn',
       fitToScreen: 'Căn vừa khung nhìn',
       pan: 'Di chuyển vùng nhìn',
@@ -754,6 +764,16 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       cameraEyeLevel: 'Góc nhìn tầm mắt',
       cameraTopDown: 'Góc nhìn từ trên',
       cycleMood: 'Đổi ánh sáng Sáng / Chiều / Đêm',
+      cycleGridStep: 'Đổi bước lưới (5 / 10 / 25 cm)',
+    },
+    gridControls: {
+      buttonAria: 'Cài đặt lưới di chuyển',
+      popoverTitle: 'Lưới di chuyển',
+      stepLabel: 'Bước di chuyển',
+      fullRoomLabel: 'Hiện lưới toàn phòng',
+      localOnlyHint: 'Mặc định chỉ hiện dưới vật khi kéo',
+      shortcutHint: 'Phím G đổi nhanh cỡ lưới',
+      stepToast: (step: number) => `Bước lưới: ${step}×${step} cm`,
     },
     toasts: {
       linkCopied: 'Đã sao chép đường dẫn bản vẽ.',
@@ -800,7 +820,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       dropBlockedDoor: 'Vị trí ô đích chắn vòng cung mở cửa, đã trả về ô cũ',
       rotateBlocked: 'Không đủ ô trống để xoay 90° tại vị trí này',
       placeNoSpace: 'Không còn đủ ô trống trong phòng cho món đồ này',
-      dragTileHint: 'Kéo đồ để di chuyển giữa các ô vuông 25 cm · Ô xanh đặt được, ô đỏ bị chắn',
+      dragTileHint: 'Kéo đồ theo bước lưới đã chọn (5 / 10 / 25 cm) · Vùng xanh đặt được, vùng đỏ bị chắn',
       roomGridSummary: (cols: number, rows: number) => `${cols} × ${rows} ô`,
     },
   },
@@ -1051,8 +1071,8 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
         br: 'Bottom right',
       },
       previewAreaLabel: 'Estimated floor area',
-      validationMinSize: 'Room dimensions must be between 120 cm and 2000 cm.',
-      validationCutTooLarge: 'Cutout must leave at least 80 cm along each remaining wall.',
+      validationMinSize: 'Room dimensions must be between 150 cm and 1200 cm.',
+      validationCutTooLarge: 'Cutout must be at least 50 cm and leave at least 75 cm along each remaining wall.',
       applyButton: 'Update room',
     },
     budget: {
@@ -1109,7 +1129,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     scene3d: {
       loadingTitle: 'Building 3D room...',
       loadingHint: 'Preparing lighting, furniture, and room scale',
-      dragHint: 'Drag floor or hold Space to orbit 360° · Right-drag to pan · Q/E orbit 90°',
+      dragHint: 'Drag floor or hold Space to orbit 360° · Q/E orbit 90° · G cycle grid (5/10/25 cm)',
       dragHintMobile: 'Tap items to select & drag · Drag background to orbit 360°',
       tools: {
         arrange: 'Move',
@@ -1165,8 +1185,8 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       rotate: 'Rotate item 90°',
       duplicate: 'Duplicate item',
       delete: 'Delete selected item',
-      nudge: 'Move by 1 cm',
-      nudgeFast: 'Move by 10 cm',
+      nudge: 'Move by active grid step (5 / 10 / 25 cm)',
+      nudgeFast: 'Move by double the active grid step',
       deselect: 'Clear selection',
       fitToScreen: 'Fit plan to screen',
       pan: 'Pan canvas',
@@ -1175,6 +1195,16 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       cameraEyeLevel: 'Eye-level camera',
       cameraTopDown: 'Top-down camera',
       cycleMood: 'Cycle Morning / Sunset / Night',
+      cycleGridStep: 'Cycle grid step (5 / 10 / 25 cm)',
+    },
+    gridControls: {
+      buttonAria: 'Movement grid settings',
+      popoverTitle: 'Movement grid',
+      stepLabel: 'Snap step',
+      fullRoomLabel: 'Show full-room grid',
+      localOnlyHint: 'Hidden at rest; shown under dragged items',
+      shortcutHint: 'Press G to cycle grid size',
+      stepToast: (step: number) => `Grid step: ${step}×${step} cm`,
     },
     toasts: {
       linkCopied: 'Shareable layout link copied.',
@@ -1221,7 +1251,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       dropBlockedDoor: 'Target tiles block a door swing, returned to previous tiles',
       rotateBlocked: 'Not enough free tiles to rotate 90° here',
       placeNoSpace: 'Not enough free tiles left in the room for this item',
-      dragTileHint: 'Drag items across 25 cm floor tiles · Green fits, red is blocked',
+      dragTileHint: 'Drag items on the active grid step (5 / 10 / 25 cm) · Green fits, red is blocked',
       roomGridSummary: (cols: number, rows: number) => `${cols} × ${rows} tiles`,
     },
   },
