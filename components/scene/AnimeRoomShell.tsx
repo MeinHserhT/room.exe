@@ -830,6 +830,7 @@ export interface AnimeRoomShellProps {
   items: PlacedItem[];
   roomStyle: RoomStyle;
   showGrid: boolean;
+  isDraggingGridActive: boolean;
   showIssues: boolean;
   showClearance: boolean;
   sceneTool: SceneTool;
@@ -850,6 +851,7 @@ export function AnimeRoomShell({
   items,
   roomStyle,
   showGrid,
+  isDraggingGridActive,
   showIssues,
   showClearance,
   sceneTool,
@@ -947,37 +949,50 @@ export function AnimeRoomShell({
     };
   }, [plinthGeometry]);
 
-  // Delicate 50 cm drafting floor grid strictly within boundary rects
-  const gridGeometry = useMemo(() => {
+  // Dual-scale floor alignment grid (50 cm major + 25 cm subdivisions) strictly within boundary rects
+  const { majorGridGeometry, minorGridGeometry } = useMemo(() => {
     const rects = getBoundaryRects(boundary);
-    const positions: number[] = [];
-    const stepCm = 50;
+    const majorPositions: number[] = [];
+    const minorPositions: number[] = [];
+    const minorStepCm = 25;
+    const majorStepCm = 50;
 
     for (const rect of rects) {
-      const xStart = Math.ceil(rect.x / stepCm) * stepCm;
-      for (let x = xStart; x <= rect.x + rect.width; x += stepCm) {
+      const xStart = Math.ceil(rect.x / minorStepCm) * minorStepCm;
+      for (let x = xStart; x <= rect.x + rect.width; x += minorStepCm) {
         const [wx, wz1] = coord.cmToWorld(x, rect.y);
         const [, wz2] = coord.cmToWorld(x, rect.y + rect.height);
-        positions.push(wx, 0.0018, wz1, wx, 0.0018, wz2);
+        if (x % majorStepCm === 0) {
+          majorPositions.push(wx, 0.0046, wz1, wx, 0.0046, wz2);
+        } else {
+          minorPositions.push(wx, 0.0042, wz1, wx, 0.0042, wz2);
+        }
       }
-      const yStart = Math.ceil(rect.y / stepCm) * stepCm;
-      for (let y = yStart; y <= rect.y + rect.height; y += stepCm) {
+      const yStart = Math.ceil(rect.y / minorStepCm) * minorStepCm;
+      for (let y = yStart; y <= rect.y + rect.height; y += minorStepCm) {
         const [wx1, wz] = coord.cmToWorld(rect.x, y);
         const [wx2] = coord.cmToWorld(rect.x + rect.width, y);
-        positions.push(wx1, 0.0018, wz, wx2, 0.0018, wz);
+        if (y % majorStepCm === 0) {
+          majorPositions.push(wx1, 0.0046, wz, wx2, 0.0046, wz);
+        } else {
+          minorPositions.push(wx1, 0.0042, wz, wx2, 0.0042, wz);
+        }
       }
     }
 
-    const geom = new THREE.BufferGeometry();
-    geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    return geom;
+    const majorGeom = new THREE.BufferGeometry();
+    majorGeom.setAttribute('position', new THREE.Float32BufferAttribute(majorPositions, 3));
+    const minorGeom = new THREE.BufferGeometry();
+    minorGeom.setAttribute('position', new THREE.Float32BufferAttribute(minorPositions, 3));
+    return { majorGridGeometry: majorGeom, minorGridGeometry: minorGeom };
   }, [boundary, coord]);
 
   useEffect(() => {
     return () => {
-      gridGeometry.dispose();
+      majorGridGeometry.dispose();
+      minorGridGeometry.dispose();
     };
-  }, [gridGeometry]);
+  }, [majorGridGeometry, minorGridGeometry]);
 
   // Opening geometries + blocked door lookup
   const openingGeometries = useMemo(() => {
@@ -1015,10 +1030,58 @@ export function AnimeRoomShell({
   const upperWallRefs = useRef<Record<string, THREE.Group | null>>({});
   const cornerUpperRefs = useRef<Record<string, THREE.Mesh | null>>({});
   const cutawayFactorRef = useRef<Record<string, number>>({});
+  const majorGridLineRef = useRef<THREE.LineSegments | null>(null);
+  const minorGridLineRef = useRef<THREE.LineSegments | null>(null);
+  const majorGridMatRef = useRef<THREE.LineBasicMaterial | null>(null);
+  const minorGridMatRef = useRef<THREE.LineBasicMaterial | null>(null);
+
+  useEffect(() => {
+    if (majorGridMatRef.current) majorGridMatRef.current.opacity = 0;
+    if (minorGridMatRef.current) minorGridMatRef.current.opacity = 0;
+    if (majorGridLineRef.current) majorGridLineRef.current.visible = false;
+    if (minorGridLineRef.current) minorGridLineRef.current.visible = false;
+  }, []);
 
   useFrame(({ camera }, delta) => {
     const dt = Math.min(delta, 0.1);
     const alpha = 1 - Math.exp(-dt * 11);
+
+    // Smoothly fade dual-scale floor placement grid in while dragging (or when Grid is pinned ON)
+    const targetMajorOpacity = isDraggingGridActive
+      ? isNight
+        ? 0.56
+        : 0.46
+      : showGrid
+        ? isNight
+          ? 0.28
+          : 0.2
+        : 0;
+    const targetMinorOpacity = isDraggingGridActive
+      ? isNight
+        ? 0.26
+        : 0.22
+      : showGrid
+        ? isNight
+          ? 0.11
+          : 0.08
+        : 0;
+    const gridAlpha = 1 - Math.exp(-dt * 15);
+
+    const majorMat = majorGridMatRef.current;
+    const majorLine = majorGridLineRef.current;
+    if (majorMat && majorLine) {
+      const nextOpacity = majorMat.opacity + (targetMajorOpacity - majorMat.opacity) * gridAlpha;
+      majorMat.opacity = Math.abs(targetMajorOpacity - nextOpacity) < 0.003 ? targetMajorOpacity : nextOpacity;
+      majorLine.visible = majorMat.opacity > 0.004;
+    }
+
+    const minorMat = minorGridMatRef.current;
+    const minorLine = minorGridLineRef.current;
+    if (minorMat && minorLine) {
+      const nextOpacity = minorMat.opacity + (targetMinorOpacity - minorMat.opacity) * gridAlpha;
+      minorMat.opacity = Math.abs(targetMinorOpacity - nextOpacity) < 0.003 ? targetMinorOpacity : nextOpacity;
+      minorLine.visible = minorMat.opacity > 0.004;
+    }
 
     // Check if camera is nearly straight overhead (top-down planning view)
     const camHorizDist = Math.hypot(camera.position.x, camera.position.z);
@@ -1155,17 +1218,31 @@ export function AnimeRoomShell({
         </mesh>
       ))}
 
-      {/* Subtle 50 cm architectural drafting floor grid */}
-      {showGrid && (
-        <lineSegments geometry={gridGeometry}>
-          <lineBasicMaterial
-            color={isNight ? '#94A9DB' : '#2C2638'}
-            transparent
-            opacity={isNight ? 0.2 : 0.14}
-            depthWrite={false}
-          />
-        </lineSegments>
-      )}
+      {/* Dual-scale 50 cm major + 25 cm minor placement grid (auto-appears while dragging or when Grid toggle is on) */}
+      <lineSegments
+        ref={minorGridLineRef}
+        geometry={minorGridGeometry}
+        renderOrder={2}
+      >
+        <lineBasicMaterial
+          ref={minorGridMatRef}
+          color={isNight ? '#A8C0F0' : '#3B324A'}
+          transparent
+          depthWrite={false}
+        />
+      </lineSegments>
+      <lineSegments
+        ref={majorGridLineRef}
+        geometry={majorGridGeometry}
+        renderOrder={3}
+      >
+        <lineBasicMaterial
+          ref={majorGridMatRef}
+          color={isNight ? '#C2D4FA' : '#2C2638'}
+          transparent
+          depthWrite={false}
+        />
+      </lineSegments>
 
       {/* 3D Walls with Smart Auto-Cutaway & Real Window/Door Cutouts */}
       {wallPlans.map((plan) => (
