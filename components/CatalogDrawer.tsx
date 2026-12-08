@@ -25,6 +25,7 @@ import {
   ROOM_CATEGORIES,
   WALL_FINISHES,
   createPlacedItemFromPreset,
+  isDarkHex,
   searchPresets,
 } from '@/lib/catalog';
 import {
@@ -45,7 +46,6 @@ import {
 } from '@/lib/geometry';
 import type {
   CatalogPreset,
-  DisplayUnit,
   FloorFinishId,
   OpeningKind,
 } from '@/lib/geometry/types';
@@ -53,9 +53,8 @@ import { getTranslations } from '@/lib/i18n';
 import { MAX_ITEM_HEIGHT_CM, MIN_ITEM_HEIGHT_CM } from '@/lib/share';
 import {
   cmToDisplayValue,
-  displayValueToCm,
   formatDimensions,
-  parseLengthInput,
+  parseLengthOrFallbackCm,
 } from '@/lib/units';
 import {
   DEFAULT_ROOM_STYLE,
@@ -72,16 +71,6 @@ const MIN_CUSTOM_DIM_CM = MIN_TABLETOP_DIM_CM;
 const MAX_CUSTOM_DIM_CM = 500;
 const RAIL_SCROLL_STEP_PX = 340;
 
-function parseSafeCustomCm(raw: string, unit: DisplayUnit): number | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const parsed = parseLengthInput(trimmed, unit);
-  if (parsed !== null) return parsed;
-  const num = Number(trimmed.replace(',', '.'));
-  if (!Number.isFinite(num)) return null;
-  return displayValueToCm(num, unit);
-}
-
 function clampCustomDim(cm: number | null, fallback: number): number {
   const source = cm === null || !Number.isFinite(cm) || cm <= 0 ? fallback : cm;
   return quantizeCmToStep(
@@ -95,16 +84,6 @@ function clampCustomDim(cm: number | null, fallback: number): number {
 function clampCustomHeight(cm: number | null, fallback: number): number {
   if (cm === null || !Number.isFinite(cm) || cm <= 0) return fallback;
   return Math.min(MAX_ITEM_HEIGHT_CM, Math.max(MIN_ITEM_HEIGHT_CM, cm));
-}
-
-function isDarkHex(hex: string): boolean {
-  const cleaned = hex.replace('#', '');
-  if (cleaned.length !== 6) return false;
-  const r = parseInt(cleaned.slice(0, 2), 16);
-  const g = parseInt(cleaned.slice(2, 4), 16);
-  const b = parseInt(cleaned.slice(4, 6), 16);
-  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return luminance < 0.52;
 }
 
 function formatFileSize(bytes: number): string {
@@ -217,7 +196,7 @@ function useCatalogLogic(onAfterAdd?: () => void) {
       isHeight = false,
     ) => {
       setter((prev) => {
-        const cm = parseSafeCustomCm(prev, oldUnit);
+        const cm = parseLengthOrFallbackCm(prev, oldUnit);
         const clamped = isHeight
           ? clampCustomHeight(cm, fallback)
           : clampCustomDim(cm, fallback);
@@ -467,15 +446,15 @@ function useCatalogLogic(onAfterAdd?: () => void) {
     if (!pendingFile || isUploading) return;
 
     const width = clampCustomDim(
-      parseSafeCustomCm(modelWidthInput, project.unit),
+      parseLengthOrFallbackCm(modelWidthInput, project.unit),
       75,
     );
     const depth = clampCustomDim(
-      parseSafeCustomCm(modelDepthInput, project.unit),
+      parseLengthOrFallbackCm(modelDepthInput, project.unit),
       75,
     );
     const height = clampCustomHeight(
-      parseSafeCustomCm(modelHeightInput, project.unit),
+      parseLengthOrFallbackCm(modelHeightInput, project.unit),
       90,
     );
 
@@ -537,15 +516,15 @@ function useCatalogLogic(onAfterAdd?: () => void) {
 
   const handlePlaceStoredModel = (meta: CustomModelMeta) => {
     const width = clampCustomDim(
-      parseSafeCustomCm(modelWidthInput, project.unit),
+      parseLengthOrFallbackCm(modelWidthInput, project.unit),
       75,
     );
     const depth = clampCustomDim(
-      parseSafeCustomCm(modelDepthInput, project.unit),
+      parseLengthOrFallbackCm(modelDepthInput, project.unit),
       75,
     );
     const height = clampCustomHeight(
-      parseSafeCustomCm(modelHeightInput, project.unit),
+      parseLengthOrFallbackCm(modelHeightInput, project.unit),
       90,
     );
     const placement = findCenterTilePlacement(width, depth, height);
@@ -591,15 +570,15 @@ function useCatalogLogic(onAfterAdd?: () => void) {
     e.preventDefault();
 
     const width = clampCustomDim(
-      parseSafeCustomCm(customWidthInput, project.unit),
+      parseLengthOrFallbackCm(customWidthInput, project.unit),
       100,
     );
     const depth = clampCustomDim(
-      parseSafeCustomCm(customDepthInput, project.unit),
+      parseLengthOrFallbackCm(customDepthInput, project.unit),
       50,
     );
     const height = clampCustomHeight(
-      parseSafeCustomCm(customHeightInput, project.unit),
+      parseLengthOrFallbackCm(customHeightInput, project.unit),
       75,
     );
     const label = customName.trim() || tr.catalog.defaultCustomLabel;
@@ -645,7 +624,7 @@ function useCatalogLogic(onAfterAdd?: () => void) {
     setter: React.Dispatch<React.SetStateAction<string>>,
   ) => {
     const quantized = clampCustomDim(
-      parseSafeCustomCm(raw, project.unit),
+      parseLengthOrFallbackCm(raw, project.unit),
       fallback,
     );
     setter(String(cmToDisplayValue(quantized, project.unit)));

@@ -4,17 +4,13 @@ import { describe, it } from 'node:test';
 import {
   BASE_GRID_CM,
   DEFAULT_GRID_STEP_CM,
-  evaluatePlacementAtCm,
-  evaluateTilePlacement,
+  evaluateVolumetricPlacement,
   findNearestValidTilePlacement,
-  formatTileDimensions,
   getDoorBlockedTiles,
   getFootprintAtTile,
   getItemAabb,
   getItemEffectiveTileSize,
   getItemFootprint,
-  getOccupiedTileSet,
-  getRoomFloorTiles,
   getRoomGridDimensions,
   GRID_CELL_CM,
   GRID_STEP_OPTIONS,
@@ -206,15 +202,10 @@ describe('tileGrid.ts', () => {
     });
   });
 
-  it('computes room grid dimensions and floor tiles at default 5 cm and explicit 25 cm', () => {
+  it('computes room grid dimensions and tile containment at default 5 cm and explicit 25 cm', () => {
     const rect: BoundaryShape = { type: 'rect', width: 350, height: 400 };
     assert.deepEqual(getRoomGridDimensions(rect), { cols: 70, rows: 80 });
     assert.deepEqual(getRoomGridDimensions(rect, GRID_CELL_CM), { cols: 14, rows: 16 });
-
-    const tiles5 = getRoomFloorTiles(rect);
-    assert.equal(tiles5.length, 70 * 80);
-    assert.deepEqual(tiles5[0], { col: 0, row: 0 });
-    assert.deepEqual(tiles5[tiles5.length - 1], { col: 69, row: 79 });
 
     assert.equal(isTileInsideRoom(0, 0, rect), true);
     assert.equal(isTileInsideRoom(69, 79, rect), true);
@@ -223,8 +214,6 @@ describe('tileGrid.ts', () => {
     assert.equal(isTileInsideRoom(-1, 0, rect), false);
     assert.equal(isTileInsideRoom(1.5, 2, rect), false);
 
-    const tiles25 = getRoomFloorTiles(rect, GRID_CELL_CM);
-    assert.equal(tiles25.length, 14 * 16);
     assert.equal(isTileInsideRoom(13, 15, rect, GRID_CELL_CM), true);
     assert.equal(isTileInsideRoom(14, 0, rect, GRID_CELL_CM), false);
   });
@@ -301,7 +290,7 @@ describe('tileGrid.ts', () => {
   ];
 
   for (const tc of lCornerCases) {
-    it(`checks 5 cm tile containment and exact floor tile count for L-shape (${tc.corner})`, () => {
+    it(`checks 5 cm tile containment for L-shape (${tc.corner})`, () => {
       const boundary: BoundaryShape = {
         type: 'l-shape',
         width: 350, // 70 cols at 5 cm
@@ -311,8 +300,6 @@ describe('tileGrid.ts', () => {
         cutCorner: tc.corner,
       };
       assert.deepEqual(getRoomGridDimensions(boundary), { cols: 70, rows: 85 });
-      const tiles = getRoomFloorTiles(boundary);
-      assert.equal(tiles.length, 70 * 85 - 25 * 30);
 
       for (const [col, row] of tc.insideTiles) {
         assert.equal(
@@ -452,34 +439,6 @@ describe('tileGrid.ts', () => {
     assert.equal(itemFp25.cellCm, 25);
   });
 
-  it('collects only blocking items in getOccupiedTileSet and respects excludeItemId', () => {
-    const blockingA = makeItem({ id: 'a', x: 0, y: 0, width: 10, depth: 10, rotation: 0 });
-    const blockingB = makeItem({ id: 'b', x: 15, y: 0, width: 5, depth: 10, rotation: 0 });
-    const rug = makeItem({
-      id: 'rug-1',
-      x: 0,
-      y: 0,
-      width: 150,
-      depth: 150,
-      rotation: 0,
-      nonBlocking: true,
-    });
-
-    const allOccupied = getOccupiedTileSet([blockingA, blockingB, rug]);
-    assert.equal(allOccupied.size, 6); // 2x2 + 1x2 = 6 base 5 cm cells
-    assert.equal(allOccupied.has('0,0'), true);
-    assert.equal(allOccupied.has('1,1'), true);
-    assert.equal(allOccupied.has('3,0'), true);
-    assert.equal(allOccupied.has('3,1'), true);
-    assert.equal(allOccupied.has('2,0'), false);
-
-    const excludingA = getOccupiedTileSet([blockingA, blockingB, rug], 'a');
-    assert.equal(excludingA.size, 2);
-    assert.equal(excludingA.has('0,0'), false);
-    assert.equal(excludingA.has('3,0'), true);
-    assert.equal(excludingA.has('3,1'), true);
-  });
-
   it('marks interior inward door swing tiles blocked at 5 cm precision without blocking adjacent grazing tiles', () => {
     const boundary: BoundaryShape = { type: 'rect', width: 350, height: 400 };
     // Top wall door: x in [25, 100] (cols 5..19), width 75 cm (15 base cells), swings inward (y in [0, 75], rows 0..14).
@@ -561,132 +520,6 @@ describe('tileGrid.ts', () => {
     assert.equal(blocked.has('44,4'), false);
   });
 
-  it('evaluates placement via evaluatePlacementAtCm with exact itemX/itemY and cell breakdown', () => {
-    const boundary: BoundaryShape = { type: 'rect', width: 200, height: 200 };
-    const openings: WallOpening[] = [
-      { id: 'door-1', kind: 'door', wall: 'top', offset: 25, width: 75, swing: 'in-left' },
-    ];
-    const blocker = makeItem({ id: 'blocker', x: 0, y: 0, width: 25, depth: 50, rotation: 0 });
-
-    // Valid rotated placement at (minXCm = 105, minYCm = 120)
-    const validDesk = makeItem({ id: 'desk-1', width: 75, depth: 40, rotation: 90 }); // eff 40x75
-    const okRes = evaluatePlacementAtCm({
-      item: validDesk,
-      minXCm: 105,
-      minYCm: 120,
-      boundary,
-      otherItems: [blocker],
-      openings,
-    });
-    assert.equal(okRes.valid, true);
-    assert.equal(okRes.footprint.cellCm, 5);
-    assert.equal(okRes.footprint.col, 21);
-    assert.equal(okRes.footprint.row, 24);
-    assert.equal(okRes.footprint.cols, 8);
-    assert.equal(okRes.footprint.rows, 15);
-    const aabb = getItemAabb({
-      x: okRes.itemX,
-      y: okRes.itemY,
-      width: validDesk.width,
-      depth: validDesk.depth,
-      rotation: validDesk.rotation,
-    });
-    assert.equal(aabb.minX, 105);
-    assert.equal(aabb.minY, 120);
-    assert.equal(aabb.maxX, 145);
-    assert.equal(aabb.maxY, 195);
-
-    // Mixed invalid placement hitting out-of-bounds, occupied, door-blocked, and valid cells
-    const probe = makeItem({ id: 'probe', width: 150, depth: 50, rotation: 0 });
-    const badRes = evaluatePlacementAtCm({
-      item: probe,
-      minXCm: -5,
-      minYCm: 0,
-      boundary,
-      otherItems: [blocker],
-      openings,
-    });
-    assert.equal(badRes.valid, false);
-    assert.deepEqual(badRes.blockedReasons, ['out-of-bounds', 'occupied', 'door-blocked']);
-    const statusByKey = new Map(badRes.tiles.map((t) => [tileKey(t.col, t.row), t.status]));
-    assert.equal(statusByKey.get('-1,0'), 'out-of-bounds');
-    assert.equal(statusByKey.get('0,0'), 'occupied');
-    assert.equal(statusByKey.get('5,0'), 'door-blocked');
-    assert.equal(statusByKey.get('25,0'), 'valid');
-  });
-
-  it('enforces two-layer occupancy between blocking furniture and nonBlocking rugs at 5 cm', () => {
-    const boundary: BoundaryShape = {
-      type: 'l-shape',
-      width: 300,
-      height: 300,
-      cutWidth: 100,
-      cutHeight: 100,
-      cutCorner: 'tr',
-    };
-    const openings: WallOpening[] = [
-      { id: 'd1', kind: 'door', wall: 'top', offset: 25, width: 75, swing: 'in-left' },
-    ];
-    const bed = makeItem({ id: 'bed', x: 50, y: 100, width: 150, depth: 150, rotation: 0 });
-    const rug = makeItem({
-      id: 'rug',
-      x: 25,
-      y: 0,
-      width: 150,
-      depth: 225,
-      rotation: 0,
-      nonBlocking: true,
-    });
-
-    const rugEval = evaluatePlacementAtCm({
-      item: rug,
-      minXCm: 25,
-      minYCm: 0,
-      boundary,
-      otherItems: [bed],
-      openings,
-    });
-    assert.equal(rugEval.valid, true);
-    assert.deepEqual(rugEval.blockedReasons, []);
-
-    const rugOob = evaluatePlacementAtCm({
-      item: rug,
-      minXCm: 175,
-      minYCm: 0,
-      boundary,
-      otherItems: [bed],
-      openings,
-    });
-    assert.equal(rugOob.valid, false);
-    assert.deepEqual(rugOob.blockedReasons, ['out-of-bounds']);
-
-    const deskOnRug = evaluatePlacementAtCm({
-      item: makeItem({ id: 'desk', width: 75, depth: 50, rotation: 0 }),
-      minXCm: 55,
-      minYCm: 125,
-      boundary,
-      otherItems: [rug],
-      openings: [],
-    });
-    assert.equal(deskOnRug.valid, true);
-  });
-
-  it('ignores the item itself when otherItems contains the same item id', () => {
-    const boundary: BoundaryShape = { type: 'rect', width: 200, height: 200 };
-    const selfItem = makeItem({ id: 'desk-self', x: 50, y: 50, width: 75, depth: 50, rotation: 0 });
-
-    const res = evaluateTilePlacement({
-      item: selfItem,
-      col: 10,
-      row: 10,
-      boundary,
-      otherItems: [selfItem],
-      openings: [],
-    });
-    assert.equal(res.valid, true);
-    assert.deepEqual(res.blockedReasons, []);
-  });
-
   it('returns preferred tile immediately in findNearestValidTilePlacement when unobstructed', () => {
     const boundary: BoundaryShape = { type: 'rect', width: 250, height: 250 };
     const item = makeItem({ id: 'chair', width: 50, depth: 50, rotation: 0 });
@@ -741,10 +574,10 @@ describe('tileGrid.ts', () => {
     assert.equal(found.x, 75);
     assert.equal(found.y, 75);
 
-    const check = evaluateTilePlacement({
+    const check = evaluateVolumetricPlacement({
       item: probe,
-      col: found.col,
-      row: found.row,
+      minXCm: found.col * BASE_GRID_CM,
+      minYCm: found.row * BASE_GRID_CM,
       boundary,
       otherItems: [blocker],
       openings,
@@ -832,16 +665,5 @@ describe('tileGrid.ts', () => {
     assert.equal(aabb.minY, 100);
     assert.equal(aabb.maxX, 250);
     assert.equal(aabb.maxY, 250);
-  });
-
-  it('formats tile dimensions for vi and en locales with backward-compatible 25 cm default and custom cellCm', () => {
-    assert.equal(formatTileDimensions(150, 200, 'vi'), '6×8 ô');
-    assert.equal(formatTileDimensions(150, 200, 'en'), '6×8 tiles');
-    assert.equal(formatTileDimensions(150, 200, 'vi', 90), '8×6 ô');
-    assert.equal(formatTileDimensions(150, 200, 'en', 270), '8×6 tiles');
-    assert.equal(formatTileDimensions(125, 75, 'en', 180), '5×3 tiles');
-    assert.equal(formatTileDimensions(25, 25, 'vi', 0), '1×1 ô');
-    assert.equal(formatTileDimensions(150, 200, 'en', 0, 10), '15×20 tiles');
-    assert.equal(formatTileDimensions(150, 200, 'vi', 0, 5), '30×40 ô');
   });
 });

@@ -10,54 +10,16 @@ export function getAnimeInkColor(lightingMood: LightingMood): string {
   return lightingMood === 'night' ? ANIME_INK_NIGHT_COLOR : ANIME_INK_COLOR;
 }
 
-const DEFAULT_HEIGHT_BY_SVG_KIND: Record<string, number> = {
-  bed: 85,
-  nightstand: 52,
-  vanity: 135,
-  'wardrobe-hinged': 200,
-  'wardrobe-sliding': 205,
-  bookshelf: 165,
-  'shoe-cabinet': 95,
-  desk: 75,
-  chair: 92,
-  sofa: 82,
-  armchair: 80,
-  'coffee-table': 42,
-  'tv-stand': 52,
-  'dining-table': 75,
-  fridge: 172,
-  washer: 85,
-  plant: 115,
-  rug: 2,
-  'floor-lamp': 160,
-  'standing-mirror': 165,
-  beanbag: 60,
-  'plant-stand': 95,
-  'vinyl-console': 80,
-  'guitar-stand': 105,
-  'cat-tree': 130,
-  'art-easel': 155,
-  'woven-basket': 45,
-  'rolling-cart': 80,
-  'room-divider': 170,
-  'air-comfort': 105,
-  monitor: 42,
-  'keyboard-set': 5,
-  laptop: 22,
-  'desk-lamp': 42,
-  'desk-speakers': 22,
-  'book-stack': 18,
-  'mug-tray': 12,
-  'mini-plant': 22,
-  'desk-clock': 18,
-  'pc-tower': 45,
-  'under-desk-drawer': 60,
-  'trash-bin': 32,
-  custom: 75,
-};
-
-export function getDefaultHeightCm(svgKind: string): number {
-  return DEFAULT_HEIGHT_BY_SVG_KIND[svgKind] ?? 75;
+export function resolveOutlineColor(
+  lightingMood: LightingMood,
+  isSelected?: boolean,
+  issueSeverity?: 'error' | 'warning' | null
+): string {
+  const isNight = lightingMood === 'night';
+  if (issueSeverity === 'error') return isNight ? '#FB7185' : '#C81E3A';
+  if (issueSeverity === 'warning') return isNight ? '#FBBF24' : '#9A4A06';
+  if (isSelected) return isNight ? '#FF8E63' : '#C2411D';
+  return getAnimeInkColor(lightingMood);
 }
 
 interface Rgb {

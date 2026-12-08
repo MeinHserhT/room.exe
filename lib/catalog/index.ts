@@ -9,14 +9,12 @@ import type {
   WallFinishId,
   WorkspaceMode,
 } from '../geometry/types';
-import { DESK_PRESETS } from './desk-presets';
 import {
   ROOM_PRESETS,
   getDefaultHeightForSvgKind,
   getStyleVariantsForSvgKind,
 } from './room-presets';
 
-export { DESK_PRESETS } from './desk-presets';
 export {
   DEFAULT_HEIGHT_BY_SVG_KIND,
   ROOM_PRESETS,
@@ -25,7 +23,7 @@ export {
   getStyleVariantsForSvgKind,
 } from './room-presets';
 
-export const ALL_PRESETS: CatalogPreset[] = [...ROOM_PRESETS, ...DESK_PRESETS];
+export const ALL_PRESETS: CatalogPreset[] = ROOM_PRESETS;
 
 export interface CatalogCategory {
   id: string;
@@ -40,8 +38,6 @@ export const ROOM_CATEGORIES: CatalogCategory[] = [
   { id: 'living', label: { vi: 'Làm việc & tiếp khách', en: 'Work & living' } },
   { id: 'appliance', label: { vi: 'Gia dụng', en: 'Appliances' } },
 ];
-
-export const DESK_CATEGORIES: CatalogCategory[] = [];
 
 export interface ColorSwatch {
   hex: string;
@@ -160,8 +156,18 @@ function normalizeForSearch(text: string): string {
     .trim();
 }
 
+export function isDarkHex(hex: string): boolean {
+  const cleaned = hex.replace('#', '');
+  if (cleaned.length !== 6) return false;
+  const r = parseInt(cleaned.slice(0, 2), 16);
+  const g = parseInt(cleaned.slice(2, 4), 16);
+  const b = parseInt(cleaned.slice(4, 6), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance < 0.52;
+}
+
 export function getPresetsByMode(mode: WorkspaceMode): CatalogPreset[] {
-  return mode === 'room' ? ROOM_PRESETS : DESK_PRESETS;
+  return mode === 'room' ? ROOM_PRESETS : [];
 }
 
 export function getPresetsByCategory(
@@ -170,10 +176,6 @@ export function getPresetsByCategory(
 ): CatalogPreset[] {
   const presets = mode ? getPresetsByMode(mode) : ALL_PRESETS;
   return presets.filter((preset) => preset.category === category);
-}
-
-export function getCategoriesByMode(mode: WorkspaceMode): CatalogCategory[] {
-  return mode === 'room' ? ROOM_CATEGORIES : DESK_CATEGORIES;
 }
 
 export function getPresetById(id: string): CatalogPreset | undefined {

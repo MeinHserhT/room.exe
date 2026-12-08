@@ -2,6 +2,7 @@
 
 import React, {
   Component,
+  memo,
   type DragEvent,
   type ErrorInfo,
   type ReactNode,
@@ -14,6 +15,7 @@ import React, {
 import * as THREE from 'three';
 import { Canvas, useFrame, type ThreeEvent } from '@react-three/fiber';
 import { AlertTriangle } from 'lucide-react';
+import { isEditableElement } from '@/hooks/useKeyboardShortcuts';
 import {
   createPlacedItemFromPreset,
   getPresetById,
@@ -33,7 +35,6 @@ import {
   snapCoordToGridStep,
   type GridStepCm,
   type SnapGuideLine,
-  type VolumetricPlacementEvaluation,
 } from '@/lib/geometry';
 import type {
   LightingMood,
@@ -61,6 +62,7 @@ import { CameraRig, type CameraFocusTarget } from './CameraRig';
 import {
   type ActiveDrag3D,
   DragController3D,
+  evaluateSnappedVolumetricPlacement,
   intersectFloorPlane,
   intersectHorizontalPlane,
 } from './DragController3D';
@@ -84,18 +86,6 @@ const HOP_SPRING_STIFFNESS = HOP_SPRING_OMEGA * HOP_SPRING_OMEGA;
 const HOP_SPRING_DAMPING = 2 * HOP_SPRING_OMEGA;
 const HOP_IMPULSE_VELOCITY = 0.045 * Math.E * HOP_SPRING_OMEGA;
 const HOP_MAX_OFFSET_M = 0.06;
-
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
-    return true;
-  }
-  if (target.isContentEditable) {
-    return true;
-  }
-  return Boolean(target.closest('[contenteditable="true"]'));
-}
 
 // ---------------------------------------------------------------------------
 // Graceful WebGL Error Boundary & Capability Probe
@@ -238,7 +228,7 @@ interface InteractiveFurnitureNodeProps {
   onHoverChange: (hoveringDraggable: boolean) => void;
 }
 
-function InteractiveFurnitureNode({
+const InteractiveFurnitureNode = memo(function InteractiveFurnitureNode({
   item,
   svgKind,
   worldX,
@@ -373,7 +363,7 @@ function InteractiveFurnitureNode({
       </group>
     </group>
   );
-}
+});
 
 // ---------------------------------------------------------------------------
 // Main Room3DScene Component
@@ -426,7 +416,7 @@ export function Room3DScene({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.code !== 'Space') return;
-      if (isEditableTarget(e.target)) return;
+      if (isEditableElement(e.target)) return;
       e.preventDefault();
       if (!spaceHeldRef.current) {
         spaceHeldRef.current = true;
@@ -455,11 +445,6 @@ export function Room3DScene({
       window.removeEventListener('blur', handleBlur);
     };
   }, []);
-
-  // Keep HUD daylight/night theme synchronized with the active room lighting mood
-  useEffect(() => {
-    useUiStore.getState().syncThemeFromLightingMood(roomStyle.lightingMood);
-  }, [roomStyle.lightingMood]);
 
   // WebGL support detection (safe for SSR)
   const [webglAvailable, setWebglAvailable] = useState(true);
@@ -809,41 +794,18 @@ export function Room3DScene({
           lastCatalogPreviewKeyRef.current = previewKey;
           lastCatalogCenterCmRef.current = targetCm;
 
-          let evaluation: VolumetricPlacementEvaluation;
-          if (placementMode === 'surface') {
-            const surfaceEval = evaluateVolumetricPlacement({
-              item: draftItem,
-              minXCm: fineMinX,
-              minYCm: fineMinY,
-              boundary: latestVariant.boundary,
-              otherItems: latestVariant.items,
-              openings: latestVariant.openings,
-              placementMode: 'surface',
-            });
-            if (surfaceEval.onSurface || latestUi.gridStepCm === BASE_GRID_CM) {
-              evaluation = surfaceEval;
-            } else {
-              evaluation = evaluateVolumetricPlacement({
-                item: draftItem,
-                minXCm: roomMinX,
-                minYCm: roomMinY,
-                boundary: latestVariant.boundary,
-                otherItems: latestVariant.items,
-                openings: latestVariant.openings,
-                placementMode: 'surface',
-              });
-            }
-          } else {
-            evaluation = evaluateVolumetricPlacement({
-              item: draftItem,
-              minXCm: roomMinX,
-              minYCm: roomMinY,
-              boundary: latestVariant.boundary,
-              otherItems: latestVariant.items,
-              openings: latestVariant.openings,
-              placementMode: 'floor',
-            });
-          }
+          const evaluation = evaluateSnappedVolumetricPlacement({
+            item: draftItem,
+            fineMinX,
+            fineMinY,
+            roomMinX,
+            roomMinY,
+            gridStepCm: latestUi.gridStepCm,
+            boundary: latestVariant.boundary,
+            otherItems: latestVariant.items,
+            openings: latestVariant.openings,
+            placementMode,
+          });
 
           const fp = evaluation.footprint;
           setCatalogDragFocusCm({
@@ -938,17 +900,19 @@ export function Room3DScene({
       if (gl && camera) {
         const rect = gl.domElement.getBoundingClientRect();
         if (rect.width > 0 && rect.height > 0) {
-          const ndc = new THREE.Vector2(
+          const ndc = catalogNdcRef.current;
+          ndc.set(
             ((e.clientX - rect.left) / rect.width) * 2 - 1,
             -((e.clientY - rect.top) / rect.height) * 2 + 1
           );
-          const raycaster = new THREE.Raycaster();
+          const raycaster = catalogRaycasterRef.current;
           raycaster.setFromCamera(ndc, camera);
           const hitCm = raycastCatalogTargetCm(
             raycaster.ray,
             latestVariant.items,
             coord,
-            trySurface
+            trySurface,
+            catalogHitRef.current
           );
           if (hitCm) {
             targetXCm = hitCm.x;
@@ -958,41 +922,46 @@ export function Room3DScene({
       }
 
       const { effWidthCm, effDepthCm } = getItemEffectiveTileSize(draft, BASE_GRID_CM);
-      const wallSegs = getWallSegments(latestVariant.boundary);
-      const wallXs = Array.from(
-        new Set(wallSegs.filter((s) => s.orientation === 'vertical').map((s) => s.start.x))
-      );
-      const wallYs = Array.from(
-        new Set(wallSegs.filter((s) => s.orientation === 'horizontal').map((s) => s.start.y))
-      );
       const rawMinX = targetXCm - effWidthCm / 2;
       const rawMinY = targetYCm - effDepthCm / 2;
-      const fineMinX = snapCoordToGridStep(rawMinX, effWidthCm, BASE_GRID_CM, wallXs);
-      const fineMinY = snapCoordToGridStep(rawMinY, effDepthCm, BASE_GRID_CM, wallYs);
-      const roomMinX = snapCoordToGridStep(rawMinX, effWidthCm, latestUi.gridStepCm, wallXs);
-      const roomMinY = snapCoordToGridStep(rawMinY, effDepthCm, latestUi.gridStepCm, wallYs);
+      const fineMinX = snapCoordToGridStep(
+        rawMinX,
+        effWidthCm,
+        BASE_GRID_CM,
+        roomWallPositions.wallXs
+      );
+      const fineMinY = snapCoordToGridStep(
+        rawMinY,
+        effDepthCm,
+        BASE_GRID_CM,
+        roomWallPositions.wallYs
+      );
+      const roomMinX = snapCoordToGridStep(
+        rawMinX,
+        effWidthCm,
+        latestUi.gridStepCm,
+        roomWallPositions.wallXs
+      );
+      const roomMinY = snapCoordToGridStep(
+        rawMinY,
+        effDepthCm,
+        latestUi.gridStepCm,
+        roomWallPositions.wallYs
+      );
 
       const placementMode = trySurface ? 'surface' : 'floor';
-      let directEval = evaluateVolumetricPlacement({
+      const directEval = evaluateSnappedVolumetricPlacement({
         item: draft,
-        minXCm: placementMode === 'surface' ? fineMinX : roomMinX,
-        minYCm: placementMode === 'surface' ? fineMinY : roomMinY,
+        fineMinX,
+        fineMinY,
+        roomMinX,
+        roomMinY,
+        gridStepCm: latestUi.gridStepCm,
         boundary: latestVariant.boundary,
         otherItems: latestVariant.items,
         openings: latestVariant.openings,
         placementMode,
       });
-      if (placementMode === 'surface' && !directEval.onSurface && latestUi.gridStepCm !== BASE_GRID_CM) {
-        directEval = evaluateVolumetricPlacement({
-          item: draft,
-          minXCm: roomMinX,
-          minYCm: roomMinY,
-          boundary: latestVariant.boundary,
-          otherItems: latestVariant.items,
-          openings: latestVariant.openings,
-          placementMode: 'surface',
-        });
-      }
 
       let finalPlacement: {
         x: number;
@@ -1036,7 +1005,7 @@ export function Room3DScene({
       latestUi.selectItem(createdId);
       latestUi.showToast(latestTr.toasts.itemAdded, 'success');
     },
-    [coord]
+    [coord, roomWallPositions]
   );
 
   const stageCursorClass = isDragging3D

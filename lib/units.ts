@@ -194,6 +194,23 @@ export function parseLengthInput(raw: string, unit: DisplayUnit): number | null 
 }
 
 /**
+ * Parses a draft length input using `parseLengthInput`, falling back to
+ * converting a plain decimal number from the active display unit.
+ */
+export function parseLengthOrFallbackCm(
+  raw: string,
+  unit: DisplayUnit,
+): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const parsed = parseLengthInput(trimmed, unit);
+  if (parsed !== null) return parsed;
+  const fallbackNum = Number(trimmed.replace(',', '.'));
+  if (!Number.isFinite(fallbackNum)) return null;
+  return displayValueToCm(fallbackNum, unit);
+}
+
+/**
  * Formats a price strictly in the selected currency without any exchange rate conversion.
  * VND: `3.500.000 ₫`
  * USD: `$3,500` (or `$49.99` when cents are non-zero)

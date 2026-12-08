@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import { getItemCenter, getOpeningGeometry } from '@/lib/geometry';
-import { getPresetById } from '@/lib/catalog';
+import { getDefaultHeightForSvgKind, getPresetById } from '@/lib/catalog';
 import type {
   BoundaryShape,
   LightingMood,
@@ -14,7 +14,6 @@ import {
   CM_PER_UNIT,
   createRoomCoordSystem,
 } from './AnimeRoomShell';
-import { getDefaultHeightCm } from './toonMaterials';
 
 export interface AnimeLightingProps {
   lightingMood: LightingMood;
@@ -227,7 +226,7 @@ export function AnimeLighting({
           : svgKind === 'vanity' || svgKind === 'tv-stand'
             ? 1
             : 2;
-      const heightCm = item.height ?? cat?.defaultHeight ?? getDefaultHeightCm(svgKind);
+      const heightCm = item.height ?? cat?.defaultHeight ?? getDefaultHeightForSvgKind(svgKind);
       candidates.push({ item, priority, heightCm });
     }
 

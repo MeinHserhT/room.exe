@@ -5,7 +5,7 @@ import { getTranslations } from '@/lib/i18n';
 import { getActiveVariant, useLayoutStore } from '@/store/useLayoutStore';
 import { useUiStore } from '@/store/useUiStore';
 
-function isEditableElement(target: EventTarget | null): boolean {
+export function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   const tag = target.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {

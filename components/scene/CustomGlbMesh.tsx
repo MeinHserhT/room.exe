@@ -5,12 +5,12 @@ import * as THREE from 'three';
 import { Edges } from '@react-three/drei';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { LightingMood, PlacedItem } from '@/lib/geometry/types';
+import { getDefaultHeightForSvgKind } from '@/lib/catalog';
 import { getCustomModelUrl } from '@/lib/custom-models';
 import {
-  getAnimeInkColor,
   getCrateLabelTexture,
-  getDefaultHeightCm,
   getToonGradientMap,
+  resolveOutlineColor,
   tintHex,
 } from './toonMaterials';
 
@@ -54,18 +54,6 @@ function disposeSceneResources(root: THREE.Object3D): void {
   });
 }
 
-function resolveOutlineColor(
-  lightingMood: LightingMood,
-  isSelected?: boolean,
-  issueSeverity?: 'error' | 'warning' | null
-): string {
-  const isNight = lightingMood === 'night';
-  if (issueSeverity === 'error') return isNight ? '#FB7185' : '#C81E3A';
-  if (issueSeverity === 'warning') return isNight ? '#FBBF24' : '#9A4A06';
-  if (isSelected) return isNight ? '#FF8E63' : '#C2411D';
-  return getAnimeInkColor(lightingMood);
-}
-
 export function CustomGlbMesh({
   item,
   svgKind = 'custom',
@@ -76,7 +64,7 @@ export function CustomGlbMesh({
   const customModelId = item.customModelId;
   const targetW = Math.max(0.08, item.width / 100);
   const targetD = Math.max(0.08, item.depth / 100);
-  const targetH = Math.max(0.08, (item.height ?? getDefaultHeightCm(svgKind)) / 100);
+  const targetH = Math.max(0.08, (item.height ?? getDefaultHeightForSvgKind(svgKind)) / 100);
 
   const [modelState, setModelState] = useState<LoadedModelState>(() => ({
     status: customModelId ? 'loading' : 'missing',

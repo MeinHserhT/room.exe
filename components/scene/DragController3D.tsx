@@ -60,6 +60,76 @@ export function intersectHorizontalPlane(
   return ray.intersectPlane(ELEVATED_PLANE, target);
 }
 
+/**
+ * Evaluates a snapped volumetric placement: in `'surface'` mode, first probes
+ * at 5 cm precision so tabletop items align cleanly on supporting tables, and
+ * falls back to the active room `gridStepCm` when off-surface.
+ */
+export function evaluateSnappedVolumetricPlacement(args: {
+  item: Parameters<typeof evaluateVolumetricPlacement>[0]['item'];
+  fineMinX: number;
+  fineMinY: number;
+  roomMinX: number;
+  roomMinY: number;
+  gridStepCm: number;
+  boundary: BoundaryShape;
+  otherItems: PlacedItem[];
+  openings: WallOpening[];
+  placementMode: 'auto' | 'surface' | 'floor';
+  excludeIds?: Set<string>;
+}): VolumetricPlacementEvaluation {
+  const {
+    item,
+    fineMinX,
+    fineMinY,
+    roomMinX,
+    roomMinY,
+    gridStepCm,
+    boundary,
+    otherItems,
+    openings,
+    placementMode,
+    excludeIds,
+  } = args;
+
+  if (placementMode === 'surface') {
+    const surfaceEval = evaluateVolumetricPlacement({
+      item,
+      minXCm: fineMinX,
+      minYCm: fineMinY,
+      boundary,
+      otherItems,
+      openings,
+      placementMode: 'surface',
+      excludeIds,
+    });
+    if (surfaceEval.onSurface || gridStepCm === BASE_GRID_CM) {
+      return surfaceEval;
+    }
+    return evaluateVolumetricPlacement({
+      item,
+      minXCm: roomMinX,
+      minYCm: roomMinY,
+      boundary,
+      otherItems,
+      openings,
+      placementMode: 'surface',
+      excludeIds,
+    });
+  }
+
+  return evaluateVolumetricPlacement({
+    item,
+    minXCm: roomMinX,
+    minYCm: roomMinY,
+    boundary,
+    otherItems,
+    openings,
+    placementMode,
+    excludeIds,
+  });
+}
+
 function buildWallFlushGuides(
   footprint: TileFootprint,
   wallSegments: WallSegment[]
@@ -307,45 +377,19 @@ export function DragController3D({
         const excludeIds =
           activeDrag.excludeChildIds.size > 0 ? activeDrag.excludeChildIds : undefined;
 
-        let evaluation: VolumetricPlacementEvaluation;
-        if (placementMode === 'surface') {
-          // Always evaluate surface placements at 5 cm precision so tabletop props align cleanly
-          const surfaceEval = evaluateVolumetricPlacement({
-            item,
-            minXCm: fineMinX,
-            minYCm: fineMinY,
-            boundary,
-            otherItems: currentItems,
-            openings: currentOpenings,
-            placementMode: 'surface',
-            excludeIds,
-          });
-          if (surfaceEval.onSurface || gridStepCm === BASE_GRID_CM) {
-            evaluation = surfaceEval;
-          } else {
-            evaluation = evaluateVolumetricPlacement({
-              item,
-              minXCm: roomMinX,
-              minYCm: roomMinY,
-              boundary,
-              otherItems: currentItems,
-              openings: currentOpenings,
-              placementMode: 'surface',
-              excludeIds,
-            });
-          }
-        } else {
-          evaluation = evaluateVolumetricPlacement({
-            item,
-            minXCm: roomMinX,
-            minYCm: roomMinY,
-            boundary,
-            otherItems: currentItems,
-            openings: currentOpenings,
-            placementMode,
-            excludeIds,
-          });
-        }
+        const evaluation = evaluateSnappedVolumetricPlacement({
+          item,
+          fineMinX,
+          fineMinY,
+          roomMinX,
+          roomMinY,
+          gridStepCm,
+          boundary,
+          otherItems: currentItems,
+          openings: currentOpenings,
+          placementMode,
+          excludeIds,
+        });
 
         const targetMinX = evaluation.footprint.col * evaluation.footprint.cellCm;
         const targetMinY = evaluation.footprint.row * evaluation.footprint.cellCm;

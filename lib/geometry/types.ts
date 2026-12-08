@@ -153,3 +153,15 @@ export interface SpatialIssue {
   openingId?: string;
   clearanceCm?: number; // measured actual clearance (cm)
 }
+
+export type SnapGuideOrientation = 'vertical' | 'horizontal';
+export type SnapGuideKind = 'wall' | 'item-edge' | 'item-center';
+
+export interface SnapGuideLine {
+  orientation: SnapGuideOrientation;
+  pos: number;
+  from: number;
+  to: number;
+  kind: SnapGuideKind;
+}
+
