@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import type { ThreeEvent } from '@react-three/fiber';
+import { useThree } from '@react-three/fiber';
 import {
   clampOpeningOffset,
   evaluateTilePlacement,
@@ -124,12 +124,24 @@ export function DragController3D({
   onUpdateTilePreview,
   onEndDrag,
 }: DragController3DProps) {
+  const { camera, gl } = useThree();
   const coord = useMemo(() => createRoomCoordSystem(boundary), [boundary]);
   const wallSegments = useMemo(() => getWallSegments(boundary), [boundary]);
   const finishedRef = useRef(false);
   const latestEvaluationRef = useRef<TilePlacementEvaluation | null>(null);
   const lastTileCoordRef = useRef<{ col: number; row: number } | null>(null);
   const hasMovedTileRef = useRef(false);
+  const raycasterRef = useRef(new THREE.Raycaster());
+  const ndcRef = useRef(new THREE.Vector2());
+  const hitPointRef = useRef(new THREE.Vector3());
+
+  // Keep latest items/openings in refs so window pointermove never re-registers mid-drag
+  const itemsRef = useRef(items);
+  const openingsRef = useRef(openings);
+  useEffect(() => {
+    itemsRef.current = items;
+    openingsRef.current = openings;
+  }, [items, openings]);
 
   useEffect(() => {
     finishedRef.current = false;
@@ -188,9 +200,100 @@ export function DragController3D({
     [activeDrag, onUpdateSnapGuides, onUpdateTilePreview, onEndDrag]
   );
 
-  // Ensure drag always finishes cleanly even if pointer releases outside the canvas
+  // Raycast global pointermove directly onto y = 0 so tall furniture meshes never block dragging
   useEffect(() => {
     if (!activeDrag) return;
+
+    const handleGlobalMove = (event: PointerEvent) => {
+      const rect = gl.domElement.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      const ndc = ndcRef.current;
+      ndc.set(
+        ((event.clientX - rect.left) / rect.width) * 2 - 1,
+        -((event.clientY - rect.top) / rect.height) * 2 + 1
+      );
+
+      const raycaster = raycasterRef.current;
+      raycaster.setFromCamera(ndc, camera);
+      const hit = intersectFloorPlane(raycaster.ray, hitPointRef.current);
+      if (!hit) return;
+
+      const hitCm = coord.worldToCm(hit.x, hit.z);
+      const currentItems = itemsRef.current;
+      const currentOpenings = openingsRef.current;
+
+      if (activeDrag.kind === 'item') {
+        const item = currentItems.find((entry) => entry.id === activeDrag.itemId);
+        if (!item) return;
+
+        const rawMinX = hitCm.x + activeDrag.offsetMinXCm;
+        const rawMinY = hitCm.y + activeDrag.offsetMinYCm;
+        const col = Math.round(rawMinX / GRID_CELL_CM);
+        const row = Math.round(rawMinY / GRID_CELL_CM);
+
+        if (
+          lastTileCoordRef.current &&
+          lastTileCoordRef.current.col === col &&
+          lastTileCoordRef.current.row === row
+        ) {
+          return;
+        }
+
+        lastTileCoordRef.current = { col, row };
+        if (
+          col !== activeDrag.originFootprint.col ||
+          row !== activeDrag.originFootprint.row
+        ) {
+          hasMovedTileRef.current = true;
+        }
+
+        const evaluation = evaluateTilePlacement({
+          item,
+          col,
+          row,
+          boundary,
+          otherItems: currentItems,
+          openings: currentOpenings,
+        });
+        latestEvaluationRef.current = evaluation;
+
+        useLayoutStore.getState().previewUpdateItem(item.id, {
+          x: evaluation.itemX,
+          y: evaluation.itemY,
+        });
+        onUpdateTilePreview({
+          itemId: item.id,
+          originFootprint: activeDrag.originFootprint,
+          evaluation,
+        });
+        onUpdateSnapGuides(
+          evaluation.valid ? buildWallFlushGuides(evaluation.footprint, wallSegments) : []
+        );
+        return;
+      }
+
+      const opening = currentOpenings.find((entry) => entry.id === activeDrag.openingId);
+      if (!opening) return;
+
+      const segment = wallSegments.find((seg) => seg.side === opening.wall);
+      if (!segment || segment.length <= 0) return;
+
+      const tx = (segment.end.x - segment.start.x) / segment.length;
+      const ty = (segment.end.y - segment.start.y) / segment.length;
+      const projCm = (hitCm.x - segment.start.x) * tx + (hitCm.y - segment.start.y) * ty;
+      const rawOffset = projCm + activeDrag.grabDeltaCm;
+      const step = event.altKey ? 1 : 5;
+      const snappedOffset = Math.round(rawOffset / step) * step;
+      const clampedOffset = clampOpeningOffset(
+        { wall: opening.wall, offset: snappedOffset, width: opening.width },
+        boundary
+      );
+
+      useLayoutStore.getState().previewUpdateOpening(opening.id, {
+        offset: clampedOffset,
+      });
+    };
 
     const handleGlobalUp = () => finishDrag(false);
     const handleGlobalCancel = () => finishDrag(true);
@@ -201,18 +304,30 @@ export function DragController3D({
       }
     };
 
+    window.addEventListener('pointermove', handleGlobalMove);
     window.addEventListener('pointerup', handleGlobalUp);
     window.addEventListener('pointercancel', handleGlobalCancel);
     window.addEventListener('blur', handleGlobalCancel);
     window.addEventListener('keydown', handleKeyDown);
 
     return () => {
+      window.removeEventListener('pointermove', handleGlobalMove);
       window.removeEventListener('pointerup', handleGlobalUp);
       window.removeEventListener('pointercancel', handleGlobalCancel);
       window.removeEventListener('blur', handleGlobalCancel);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [activeDrag, finishDrag]);
+  }, [
+    activeDrag,
+    boundary,
+    camera,
+    coord,
+    finishDrag,
+    gl,
+    onUpdateSnapGuides,
+    onUpdateTilePreview,
+    wallSegments,
+  ]);
 
   // Safety cleanup if component unmounts mid-drag
   useEffect(() => {
@@ -224,101 +339,5 @@ export function DragController3D({
     };
   }, []);
 
-  if (!activeDrag) {
-    return null;
-  }
-
-  const handlePlaneMove = (e: ThreeEvent<PointerEvent>) => {
-    e.stopPropagation();
-    const hitCm = coord.worldToCm(e.point.x, e.point.z);
-
-    if (activeDrag.kind === 'item') {
-      const item = items.find((entry) => entry.id === activeDrag.itemId);
-      if (!item) return;
-
-      const rawMinX = hitCm.x + activeDrag.offsetMinXCm;
-      const rawMinY = hitCm.y + activeDrag.offsetMinYCm;
-      const col = Math.round(rawMinX / GRID_CELL_CM);
-      const row = Math.round(rawMinY / GRID_CELL_CM);
-
-      if (
-        lastTileCoordRef.current &&
-        lastTileCoordRef.current.col === col &&
-        lastTileCoordRef.current.row === row
-      ) {
-        return;
-      }
-
-      lastTileCoordRef.current = { col, row };
-      if (
-        col !== activeDrag.originFootprint.col ||
-        row !== activeDrag.originFootprint.row
-      ) {
-        hasMovedTileRef.current = true;
-      }
-
-      const evaluation = evaluateTilePlacement({
-        item,
-        col,
-        row,
-        boundary,
-        otherItems: items,
-        openings,
-      });
-      latestEvaluationRef.current = evaluation;
-
-      useLayoutStore.getState().previewUpdateItem(item.id, {
-        x: evaluation.itemX,
-        y: evaluation.itemY,
-      });
-      onUpdateTilePreview({
-        itemId: item.id,
-        originFootprint: activeDrag.originFootprint,
-        evaluation,
-      });
-      onUpdateSnapGuides(
-        evaluation.valid ? buildWallFlushGuides(evaluation.footprint, wallSegments) : []
-      );
-      return;
-    }
-
-    const opening = openings.find((entry) => entry.id === activeDrag.openingId);
-    if (!opening) return;
-
-    const segment = wallSegments.find((seg) => seg.side === opening.wall);
-    if (!segment || segment.length <= 0) return;
-
-    const tx = (segment.end.x - segment.start.x) / segment.length;
-    const ty = (segment.end.y - segment.start.y) / segment.length;
-    const projCm = (hitCm.x - segment.start.x) * tx + (hitCm.y - segment.start.y) * ty;
-    const rawOffset = projCm + activeDrag.grabDeltaCm;
-    const step = e.altKey ? 1 : 5;
-    const snappedOffset = Math.round(rawOffset / step) * step;
-    const clampedOffset = clampOpeningOffset(
-      { wall: opening.wall, offset: snappedOffset, width: opening.width },
-      boundary
-    );
-
-    useLayoutStore.getState().previewUpdateOpening(opening.id, {
-      offset: clampedOffset,
-    });
-  };
-
-  const handlePlaneUp = (e: ThreeEvent<PointerEvent>) => {
-    e.stopPropagation();
-    finishDrag(false);
-  };
-
-  return (
-    <mesh
-      name="drag-controller-floor-plane"
-      position={[0, 0.001, 0]}
-      rotation={[-Math.PI / 2, 0, 0]}
-      onPointerMove={handlePlaneMove}
-      onPointerUp={handlePlaneUp}
-    >
-      <planeGeometry args={[120, 120]} />
-      <meshBasicMaterial transparent opacity={0} depthWrite={false} />
-    </mesh>
-  );
+  return null;
 }
