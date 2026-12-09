@@ -1,6 +1,7 @@
 'use client';
 
 import { memo, useMemo } from 'react';
+import * as THREE from 'three';
 import { Edges } from '@react-three/drei';
 import { getDefaultHeightForSvgKind } from '@/lib/catalog';
 import type { LightingMood, PlacedItem } from '@/lib/geometry/types';
@@ -10,6 +11,7 @@ import { renderTabletopMesh } from './TabletopMeshes';
 import { renderWallMountedMesh } from './WallMountedMeshes';
 import {
   getCheckeredRugTexture,
+  getErgoMeshTexture,
   getToonGradientMap,
   getWovenRugTexture,
   mixHex,
@@ -1387,7 +1389,7 @@ function ShoeCabinetMesh({ ctx }: { ctx: MeshContext }) {
 }
 
 // ---------------------------------------------------------------------------
-// 7. DESK ('wood-study' | 'lofi-gaming' | 'floating-shelf')
+// 7. DESK ('wood-study' | 'lofi-gaming' | 'floating-shelf' | 'standing-desk')
 // ---------------------------------------------------------------------------
 
 function DeskMesh({ ctx }: { ctx: MeshContext }) {
@@ -1395,6 +1397,118 @@ function DeskMesh({ ctx }: { ctx: MeshContext }) {
   const deskTopY = Math.min(Math.max(h, 0.65), 0.82);
   const topT = 0.042;
   const legH = deskTopY - topT;
+  const isWide = w >= 1.6;
+
+  if (variant === 'standing-desk') {
+    const topColor = mixHex(WOOD_OAK, color, 0.36);
+    const frameMetal = '#323544';
+    const footMetal = '#262835';
+    const colX = Math.max(0.28, w / 2 - (isWide ? 0.18 : 0.13));
+    const keypadGlow = Math.max(0.35, lampGlow * 1.15);
+
+    return (
+      <group>
+        {/* Twin motorized dual-stage T-columns + flat steel sled feet */}
+        {[-1, 1].map((sx) => (
+          <group key={sx} position={[sx * colX, 0, 0]}>
+            {/* Low wide steel foot */}
+            <ToonBox
+              pos={[0, 0.015, 0]}
+              size={[0.072, 0.024, d * 0.78]}
+              color={footMetal}
+              grad={grad3}
+              ink={inkColor}
+              edges
+            />
+            {/* Front & rear rubber leveling glides */}
+            {[-1, 1].map((sz) => (
+              <mesh key={sz} position={[0, 0.004, sz * (d * 0.34)]}>
+                <cylinderGeometry args={[0.022, 0.024, 0.008, 10]} />
+                <meshToonMaterial color="#1C1D26" gradientMap={grad3} />
+              </mesh>
+            ))}
+            {/* Outer lower telescopic column */}
+            <ToonBox
+              pos={[0, 0.024 + legH * 0.28, -0.02]}
+              size={[0.068, legH * 0.56, 0.068]}
+              color={frameMetal}
+              grad={grad3}
+              ink={inkColor}
+              edges
+            />
+            {/* Inner upper lift stage */}
+            <ToonBox
+              pos={[0, legH * 0.74, -0.02]}
+              size={[0.052, legH * 0.48, 0.052]}
+              color={tintHex(frameMetal, 0.14)}
+              grad={grad3}
+            />
+            {/* Under-top steel wing bracket */}
+            <ToonBox
+              pos={[0, legH - 0.016, 0]}
+              size={[0.062, 0.028, d * 0.72]}
+              color={frameMetal}
+              grad={grad3}
+            />
+          </group>
+        ))}
+
+        {/* Under-top structural crossbar & rear cable trough */}
+        <ToonBox
+          pos={[0, legH - 0.022, -0.02]}
+          size={[colX * 2 - 0.06, 0.036, 0.095]}
+          color={frameMetal}
+          grad={grad3}
+        />
+        <ToonBox
+          pos={[0, legH - 0.048, -d / 2 + 0.1]}
+          size={[Math.min(w - 0.22, 1.25), 0.055, 0.09]}
+          color={footMetal}
+          grad={grad3}
+        />
+
+        {/* Thick solid ergonomic desktop */}
+        <ToonBox
+          pos={[0, deskTopY - topT / 2, 0]}
+          size={[w, topT, d]}
+          color={topColor}
+          grad={grad3}
+          ink={inkColor}
+          edges
+        />
+
+        {/* Dual rear cable grommets */}
+        {[-1, 1].map((sx) => (
+          <mesh
+            key={sx}
+            position={[sx * (w * 0.34), deskTopY + 0.001, -d / 2 + 0.085]}
+          >
+            <cylinderGeometry args={[0.028, 0.028, 0.004, 14]} />
+            <meshToonMaterial color={frameMetal} gradientMap={grad3} />
+          </mesh>
+        ))}
+
+        {/* Front-right digital height memory controller keypad */}
+        <ToonBox
+          pos={[w * 0.36, deskTopY - topT - 0.012, d / 2 - 0.028]}
+          size={[0.11, 0.022, 0.05]}
+          color={footMetal}
+          grad={grad3}
+          ink={inkColor}
+          edges
+        />
+        <ToonBox
+          pos={[w * 0.36, deskTopY - topT - 0.012, d / 2 - 0.001]}
+          size={[0.046, 0.01, 0.004]}
+          color="#FFD89B"
+          grad={grad3}
+          emissive="#FFA64D"
+          emissiveIntensity={keypadGlow}
+          castShadow={false}
+        />
+      </group>
+    );
+  }
 
   if (variant === 'lofi-gaming') {
     const deskColor = mixHex(WOOD_WALNUT, color, 0.3);
@@ -1411,6 +1525,16 @@ function DeskMesh({ ctx }: { ctx: MeshContext }) {
             <ToonBox pos={[0, legH - 0.03, 0]} size={[0.036, 0.035, d - 0.1]} color={METAL_DARK} grad={grad3} />
           </group>
         ))}
+
+        {/* Under-top center reinforcement rail for wide 1.75m spans */}
+        {isWide && (
+          <ToonBox
+            pos={[0, deskTopY - topT - 0.022, 0]}
+            size={[w - 0.16, 0.032, 0.048]}
+            color={METAL_DARK}
+            grad={grad3}
+          />
+        )}
 
         {/* Under-rear cable management tray & cross brace */}
         <ToonBox
@@ -1494,6 +1618,16 @@ function DeskMesh({ ctx }: { ctx: MeshContext }) {
           ink={inkColor}
           edges
         />
+        {isWide && (
+          <ToonBox
+            pos={[0, deskTopY + hutchH * 0.79, -d / 2 + hutchD / 2]}
+            size={[0.03, hutchH * 0.42, hutchD - 0.01]}
+            color={wood}
+            grad={grad3}
+            ink={inkColor}
+            edges
+          />
+        )}
         <ToonBox
           pos={[0, deskTopY + hutchH * 0.58, -d / 2 + hutchD / 2]}
           size={[w - 0.04, 0.03, hutchD]}
@@ -1536,6 +1670,9 @@ function DeskMesh({ ctx }: { ctx: MeshContext }) {
 
   // Default: 'wood-study'
   const timber = mixHex(WOOD_HONEY, color, 0.22);
+  const drawerOffsets = isWide ? [-w * 0.24, w * 0.24] : [0];
+  const drawerW = isWide ? Math.min(w * 0.34, 0.52) : Math.min(w * 0.44, 0.48);
+
   return (
     <group>
       {/* Tapered timber legs */}
@@ -1557,25 +1694,38 @@ function DeskMesh({ ctx }: { ctx: MeshContext }) {
           <meshToonMaterial color={timber} gradientMap={grad3} />
         </mesh>
       ))}
-      {/* Apron & slim front pencil drawer */}
+      {/* Rear stretcher bar for wide 1.75m spans */}
+      {isWide && (
+        <ToonBox
+          pos={[0, 0.22, -d / 2 + 0.06]}
+          size={[w - 0.14, 0.028, 0.028]}
+          color={tintHex(timber, -0.08)}
+          grad={grad3}
+        />
+      )}
+      {/* Apron & slim front pencil drawer(s) */}
       <ToonBox
         pos={[0, deskTopY - topT - 0.04, 0]}
         size={[w - 0.12, 0.075, d - 0.12]}
         color={tintHex(timber, -0.1)}
         grad={grad3}
       />
-      <ToonBox
-        pos={[0, deskTopY - topT - 0.04, (d - 0.12) / 2 + 0.008]}
-        size={[Math.min(w * 0.44, 0.48), 0.052, 0.012]}
-        color={tintHex(timber, 0.06)}
-        grad={grad3}
-      />
-      <ToonBox
-        pos={[0, deskTopY - topT - 0.04, (d - 0.12) / 2 + 0.02]}
-        size={[0.1, 0.012, 0.012]}
-        color={WOOD_WALNUT}
-        grad={grad3}
-      />
+      {drawerOffsets.map((dx, idx) => (
+        <group key={idx} position={[dx, deskTopY - topT - 0.04, (d - 0.12) / 2]}>
+          <ToonBox
+            pos={[0, 0, 0.008]}
+            size={[drawerW, 0.052, 0.012]}
+            color={tintHex(timber, 0.06)}
+            grad={grad3}
+          />
+          <ToonBox
+            pos={[0, 0, 0.02]}
+            size={[0.1, 0.012, 0.012]}
+            color={WOOD_WALNUT}
+            grad={grad3}
+          />
+        </group>
+      ))}
       {/* Clean warm solid timber tabletop */}
       <ToonBox
         pos={[0, deskTopY - topT / 2, 0]}
@@ -1590,16 +1740,807 @@ function DeskMesh({ ctx }: { ctx: MeshContext }) {
 }
 
 // ---------------------------------------------------------------------------
-// 8. CHAIR ('ergo-mesh' | 'cozy-cushion' | 'wood-cafe')
+// 7B. DESK-SIDE-DRAWER ('alex-minimal' | 'warm-oak-brass' | 'filing-combo')
+// Flush desk-height side drawer cabinet supporting PC towers and tabletop props at y = h.
 // ---------------------------------------------------------------------------
+
+function DeskSideDrawerMesh({ ctx }: { ctx: MeshContext }) {
+  const { w, d, h, color, variant, inkColor, grad3 } = ctx;
+
+  if (variant === 'warm-oak-brass') {
+    const wood = mixHex(WOOD_OAK, color, 0.25);
+    const faceWood = tintHex(wood, 0.09);
+    const legH = 0.08;
+    const topT = 0.026;
+    const bodyH = Math.max(0.36, h - legH - topT);
+    const bodyBot = legH;
+    const cubbyH = bodyH * 0.25;
+    const shelfT = 0.02;
+    const drawersZoneH = bodyH - cubbyH - shelfT;
+    const drawerGap = 0.008;
+    const singleDrawerH = (drawersZoneH - drawerGap * 4) / 3;
+    const sideT = 0.024;
+    const bodyD = d - 0.016;
+    const cubbyBaseY = bodyBot + drawersZoneH + shelfT;
+
+    return (
+      <group>
+        {/* 4 short tapered oak legs */}
+        {(
+          [
+            [-1, -1],
+            [1, -1],
+            [-1, 1],
+            [1, 1],
+          ] as const
+        ).map(([sx, sz], i) => (
+          <mesh
+            key={i}
+            position={[sx * (w / 2 - 0.045), legH / 2, sz * (d / 2 - 0.05)]}
+            castShadow
+            receiveShadow
+          >
+            <cylinderGeometry args={[0.02, 0.014, legH, 10]} />
+            <meshToonMaterial color={WOOD_WALNUT} gradientMap={grad3} />
+          </mesh>
+        ))}
+
+        {/* Lower drawer carcass */}
+        <ToonBox
+          pos={[0, bodyBot + drawersZoneH / 2, -0.008]}
+          size={[w, drawersZoneH, bodyD]}
+          color={wood}
+          grad={grad3}
+          ink={inkColor}
+          edges
+        />
+
+        {/* Open cubby framing walls (left, right, back, divider shelf) */}
+        <ToonBox
+          pos={[0, bodyBot + drawersZoneH + shelfT / 2, -0.004]}
+          size={[w, shelfT, d - 0.008]}
+          color={tintHex(wood, -0.04)}
+          grad={grad3}
+        />
+        {[-1, 1].map((sx) => (
+          <ToonBox
+            key={sx}
+            pos={[sx * (w / 2 - sideT / 2), cubbyBaseY + cubbyH / 2, -0.004]}
+            size={[sideT, cubbyH, d - 0.008]}
+            color={wood}
+            grad={grad3}
+            ink={inkColor}
+            edges
+          />
+        ))}
+        <ToonBox
+          pos={[0, cubbyBaseY + cubbyH / 2, -d / 2 + 0.014]}
+          size={[w - sideT * 2, cubbyH, 0.02]}
+          color={tintHex(wood, -0.14)}
+          grad={grad3}
+        />
+
+        {/* Cozy notebooks & ceramic pen cup tucked inside the open cubby */}
+        <ToonBox
+          pos={[-w * 0.14, cubbyBaseY + 0.016, 0.02]}
+          size={[w * 0.44, 0.028, d * 0.56]}
+          color={BOOK_COLORS[1]}
+          grad={grad3}
+        />
+        <ToonBox
+          pos={[-w * 0.16, cubbyBaseY + 0.042, 0.03]}
+          size={[w * 0.38, 0.024, d * 0.5]}
+          color={LINEN_CREAM}
+          grad={grad3}
+          rot={[0, 0.08, 0]}
+        />
+        <mesh position={[w * 0.25, cubbyBaseY + 0.044, 0.04]} castShadow>
+          <cylinderGeometry args={[0.032, 0.028, 0.084, 12]} />
+          <meshToonMaterial color={BOOK_COLORS[0]} gradientMap={grad3} />
+        </mesh>
+
+        {/* Flush solid oak top slab ending strictly at y = h */}
+        <ToonBox
+          pos={[0, h - topT / 2, 0]}
+          size={[w, topT, d]}
+          color={tintHex(wood, 0.08)}
+          grad={grad3}
+          ink={inkColor}
+          edges
+        />
+
+        {/* 3 framed drawers with brushed brass bar pulls */}
+        {[0, 1, 2].map((idx) => {
+          const cy = bodyBot + drawerGap + singleDrawerH / 2 + idx * (singleDrawerH + drawerGap);
+          const pullW = Math.min(w * 0.34, 0.16);
+          return (
+            <group key={idx} position={[0, cy, d / 2 - 0.008]}>
+              <ToonBox
+                pos={[0, 0, 0]}
+                size={[w - 0.032, singleDrawerH, 0.016]}
+                color={faceWood}
+                grad={grad3}
+                ink={inkColor}
+                edges
+              />
+              <ToonBox
+                pos={[0, 0, 0.018]}
+                size={[pullW, 0.012, 0.01]}
+                color={METAL_BRASS}
+                grad={grad3}
+              />
+              {[-1, 1].map((sx) => (
+                <ToonBox
+                  key={sx}
+                  pos={[sx * (pullW * 0.38), 0, 0.011]}
+                  size={[0.01, 0.01, 0.012]}
+                  color={METAL_BRASS}
+                  grad={grad3}
+                />
+              ))}
+            </group>
+          );
+        })}
+      </group>
+    );
+  }
+
+  if (variant === 'filing-combo') {
+    const steelFrame = '#2E3140';
+    const topWood = mixHex(WOOD_WALNUT, color, 0.32);
+    const faceColor = color;
+    const footH = 0.03;
+    const topT = 0.026;
+    const bodyH = Math.max(0.36, h - footH - topT);
+    const gap = 0.008;
+    const usableH = bodyH - gap * 4;
+    // Bottom tall A4 file drawer + 2 upper utility drawers
+    const drawerHeights = [usableH * 0.44, usableH * 0.28, usableH * 0.28];
+    let cursorY = footH + gap;
+
+    return (
+      <group>
+        {/* 4 compact steel leveling glides */}
+        {(
+          [
+            [-1, -1],
+            [1, -1],
+            [-1, 1],
+            [1, 1],
+          ] as const
+        ).map(([sx, sz], i) => (
+          <mesh
+            key={i}
+            position={[sx * (w / 2 - 0.045), footH / 2, sz * (d / 2 - 0.05)]}
+            castShadow
+          >
+            <cylinderGeometry args={[0.018, 0.022, footH, 10]} />
+            <meshToonMaterial color={METAL_DARK} gradientMap={grad3} />
+          </mesh>
+        ))}
+
+        {/* Matte steel outer carcass */}
+        <ToonBox
+          pos={[0, footH + bodyH / 2, -0.009]}
+          size={[w, bodyH, d - 0.018]}
+          color={steelFrame}
+          grad={grad3}
+          ink={inkColor}
+          edges
+        />
+
+        {/* Warm wood top slab flush at y = h */}
+        <ToonBox
+          pos={[0, h - topT / 2, 0]}
+          size={[w, topT, d]}
+          color={topWood}
+          grad={grad3}
+          ink={inkColor}
+          edges
+        />
+
+        {/* 3 studio drawers (bottom A4 file drawer with brass label holder + 2 upper drawers) */}
+        {drawerHeights.map((dh, idx) => {
+          const cy = cursorY + dh / 2;
+          cursorY += dh + gap;
+          return (
+            <group key={idx} position={[0, cy, d / 2 - 0.009]}>
+              <ToonBox
+                pos={[0, 0, 0]}
+                size={[w - 0.036, dh, 0.018]}
+                color={idx === 0 ? tintHex(faceColor, -0.04) : faceColor}
+                grad={grad3}
+                ink={inkColor}
+                edges
+              />
+              {/* Sleek brushed aluminum top-edge finger pull bar */}
+              <ToonBox
+                pos={[0, dh / 2 - 0.018, 0.014]}
+                size={[w * 0.56, 0.014, 0.012]}
+                color="#CFD6E2"
+                grad={grad3}
+              />
+              {/* Brass index card label frame on bottom file drawer */}
+              {idx === 0 && (
+                <group position={[0, 0.01, 0.012]}>
+                  <ToonBox
+                    pos={[0, 0, 0]}
+                    size={[Math.min(w * 0.3, 0.11), 0.048, 0.006]}
+                    color={METAL_BRASS}
+                    grad={grad3}
+                  />
+                  <ToonBox
+                    pos={[0, 0, 0.003]}
+                    size={[Math.min(w * 0.24, 0.086), 0.03, 0.003]}
+                    color={LINEN_CREAM}
+                    grad={grad3}
+                    castShadow={false}
+                  />
+                </group>
+              )}
+            </group>
+          );
+        })}
+      </group>
+    );
+  }
+
+  // Default: 'alex-minimal' (Iconic 5-drawer flush desk-height side cabinet with recessed scoop finger pulls)
+  const plinthH = 0.028;
+  const topT = 0.024;
+  const bodyH = Math.max(0.38, h - plinthH - topT);
+  const gap = 0.007;
+  const usableH = bodyH - gap * 6;
+  // 3 deeper lower drawers + 2 slimmer top stationery drawers (bottom-to-top)
+  const drawerRatios = [0.23, 0.23, 0.22, 0.16, 0.16];
+  const bodyColor = tintHex(color, -0.05);
+  const faceColor = tintHex(color, 0.04);
+  const scoopColor = tintHex(color, -0.44);
+  let cursorY = plinthH + gap;
+
+  return (
+    <group>
+      {/* Recessed shadow toe-kick plinth */}
+      <ToonBox
+        pos={[0, plinthH / 2, -0.008]}
+        size={[w - 0.04, plinthH, d - 0.04]}
+        color={tintHex(color, -0.28)}
+        grad={grad3}
+      />
+
+      {/* Main crisp cabinet carcass */}
+      <ToonBox
+        pos={[0, plinthH + bodyH / 2, -0.009]}
+        size={[w, bodyH, d - 0.018]}
+        color={bodyColor}
+        grad={grad3}
+        ink={inkColor}
+        edges
+      />
+
+      {/* Flush top work surface ending strictly at y = h */}
+      <ToonBox
+        pos={[0, h - topT / 2, 0]}
+        size={[w, topT, d]}
+        color={tintHex(color, 0.08)}
+        grad={grad3}
+        ink={inkColor}
+        edges
+      />
+
+      {/* 5 graduated drawers with iconic curved scoop finger cutouts */}
+      {drawerRatios.map((ratio, idx) => {
+        const dh = usableH * ratio;
+        const cy = cursorY + dh / 2;
+        cursorY += dh + gap;
+        const scoopW = Math.min(w * 0.34, 0.14);
+        const scoopY = dh / 2 - 0.017;
+
+        return (
+          <group key={idx} position={[0, cy, d / 2 - 0.009]}>
+            <ToonBox
+              pos={[0, 0, 0]}
+              size={[w - 0.024, dh, 0.018]}
+              color={faceColor}
+              grad={grad3}
+              ink={inkColor}
+              edges
+            />
+            {/* Recessed finger-pull scoop slot near upper center edge */}
+            <ToonBox
+              pos={[0, scoopY, 0.009]}
+              size={[scoopW, 0.015, 0.005]}
+              color={scoopColor}
+              grad={grad3}
+              castShadow={false}
+            />
+            {[-1, 1].map((sx) => (
+              <mesh
+                key={sx}
+                position={[sx * (scoopW / 2), scoopY, 0.0095]}
+                rotation={[Math.PI / 2, 0, 0]}
+              >
+                <cylinderGeometry args={[0.0075, 0.0075, 0.005, 8]} />
+                <meshToonMaterial color={scoopColor} gradientMap={grad3} />
+              </mesh>
+            ))}
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 8. CHAIR ('ergo-mesh' | 'ergo-white' | 'cozy-cushion' | 'wood-cafe')
+// ---------------------------------------------------------------------------
+
+/** Curved horizontal ergonomic frame rail matching a concave cylinder of radius `curveR`. */
+function ErgoCurvedRail({
+  y,
+  curveR,
+  halfArc,
+  tubeR,
+  zOffset = 0,
+  color,
+  grad,
+}: {
+  y: number;
+  curveR: number;
+  halfArc: number;
+  tubeR: number;
+  zOffset?: number;
+  color: string;
+  grad: THREE.DataTexture;
+}) {
+  return (
+    <group position={[0, y, curveR + zOffset]} rotation={[Math.PI / 2, 0, 0]}>
+      <mesh rotation={[0, 0, Math.PI * 1.5 - halfArc]} castShadow receiveShadow>
+        <torusGeometry args={[curveR, tubeR, 8, 18, halfArc * 2]} />
+        <meshToonMaterial color={color} gradientMap={grad} />
+      </mesh>
+    </group>
+  );
+}
+
+/** Exact 3D cylindrical/capsule structural strut connecting two local 3D points cleanly. */
+function ErgoStrut({
+  start,
+  end,
+  radiusTop,
+  radiusBottom = radiusTop,
+  color,
+  grad,
+}: {
+  start: [number, number, number];
+  end: [number, number, number];
+  radiusTop: number;
+  radiusBottom?: number;
+  color: string;
+  grad: THREE.DataTexture;
+}) {
+  const dx = end[0] - start[0];
+  const dy = end[1] - start[1];
+  const dz = end[2] - start[2];
+  const len = Math.hypot(dx, dy, dz);
+  if (len < 1e-4) return null;
+
+  const mid: [number, number, number] = [
+    (start[0] + end[0]) / 2,
+    (start[1] + end[1]) / 2,
+    (start[2] + end[2]) / 2,
+  ];
+  const dir = new THREE.Vector3(dx, dy, dz).normalize();
+  const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+  const euler = new THREE.Euler().setFromQuaternion(quat);
+
+  return (
+    <mesh position={mid} rotation={[euler.x, euler.y, euler.z]} castShadow receiveShadow>
+      <cylinderGeometry args={[radiusTop, radiusBottom, len, 10]} />
+      <meshToonMaterial color={color} gradientMap={grad} />
+    </mesh>
+  );
+}
+
+/** Shared sculpted 5-star alloy caster wheelbase, telescoping gas lift, tilt box, and waterfall seat. */
+function ErgoBaseAndSeat({
+  seatW,
+  seatD,
+  seatY,
+  seatZ,
+  baseR,
+  baseColor,
+  pistonColor,
+  frameColor,
+  seatColor,
+  seatMeshTex,
+  inkColor,
+  grad3,
+  grad4,
+}: {
+  seatW: number;
+  seatD: number;
+  seatY: number;
+  seatZ: number;
+  baseR: number;
+  baseColor: string;
+  pistonColor: string;
+  frameColor: string;
+  seatColor: string;
+  seatMeshTex: THREE.CanvasTexture | null;
+  inkColor: string;
+  grad3: THREE.DataTexture;
+  grad4: THREE.DataTexture;
+}) {
+  const casterR = baseR * 0.92;
+  const wheelR = 0.024;
+  const hubY = 0.114;
+  const tipY = 0.068;
+  const run = Math.max(0.14, casterR - 0.025);
+  const drop = hubY - tipY;
+  const armLen = Math.hypot(run, drop);
+  const armPitch = Math.atan2(drop, run);
+  const pistonBot = 0.24;
+  const pistonTop = Math.max(pistonBot + 0.06, seatY - 0.045);
+
+  return (
+    <group>
+      {/* Sculpted 5-star sloped wheelbase with twin-wheel swivel casters touching y = 0 */}
+      {[0, 1, 2, 3, 4].map((idx) => {
+        const angle = (idx / 5) * Math.PI * 2 + Math.PI / 5;
+        return (
+          <group key={idx} rotation={[0, angle, 0]}>
+            {/* Sloped contoured star arm */}
+            <ToonBox
+              pos={[0, (hubY + tipY) / 2, 0.025 + run / 2]}
+              size={[0.032, 0.024, armLen]}
+              rot={[armPitch, 0, 0]}
+              color={baseColor}
+              grad={grad3}
+              ink={inkColor}
+              edges
+            />
+            {/* Caster socket cap */}
+            <mesh position={[0, tipY, casterR]} castShadow>
+              <cylinderGeometry args={[0.021, 0.019, 0.024, 10]} />
+              <meshToonMaterial color={baseColor} gradientMap={grad3} />
+            </mesh>
+            {/* Swivel pin & caster hood */}
+            <mesh position={[0, 0.052, casterR]} castShadow>
+              <cylinderGeometry args={[0.009, 0.009, 0.022, 8]} />
+              <meshToonMaterial color={pistonColor} gradientMap={grad3} />
+            </mesh>
+            <mesh position={[0, 0.038, casterR]} castShadow>
+              <cylinderGeometry args={[0.016, 0.02, 0.016, 10]} />
+              <meshToonMaterial color={frameColor} gradientMap={grad3} />
+            </mesh>
+            {/* Dual caster wheels resting flush on floor (y = 0) */}
+            {[-0.013, 0.013].map((wx, wi) => (
+              <mesh
+                key={wi}
+                position={[wx, wheelR, casterR]}
+                rotation={[0, 0, Math.PI / 2]}
+                castShadow
+              >
+                <cylinderGeometry args={[wheelR, wheelR, 0.011, 12]} />
+                <meshToonMaterial color="#232430" gradientMap={grad3} />
+              </mesh>
+            ))}
+          </group>
+        );
+      })}
+
+      {/* Center hub collar */}
+      <mesh position={[0, 0.112, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.044, 0.055, 0.062, 16]} />
+        <meshToonMaterial color={baseColor} gradientMap={grad3} />
+        <Edges threshold={28} color={inkColor} scale={1.003} />
+      </mesh>
+
+      {/* Telescoping pneumatic cylinder (outer sleeve + polished hydraulic piston) */}
+      <mesh position={[0, 0.185, 0]} castShadow>
+        <cylinderGeometry args={[0.026, 0.03, 0.13, 12]} />
+        <meshToonMaterial color={METAL_DARK} gradientMap={grad3} />
+      </mesh>
+      <mesh position={[0, (pistonBot + pistonTop) / 2, 0]} castShadow>
+        <cylinderGeometry args={[0.017, 0.018, pistonTop - pistonBot, 12]} />
+        <meshToonMaterial color={pistonColor} gradientMap={grad3} />
+      </mesh>
+
+      {/* Under-seat synchronous tilt-control chassis + tension knob + height paddle */}
+      <ToonBox
+        pos={[0, seatY - 0.042, -0.01]}
+        size={[0.16, 0.052, 0.21]}
+        color={frameColor}
+        grad={grad3}
+        ink={inkColor}
+        edges
+      />
+      <mesh position={[0, seatY - 0.078, 0.052]} rotation={[0.24, 0, 0]} castShadow>
+        <cylinderGeometry args={[0.022, 0.026, 0.048, 12]} />
+        <meshToonMaterial color={METAL_DARK} gradientMap={grad3} />
+      </mesh>
+      {/* Right-side pneumatic height lever */}
+      <mesh
+        position={[seatW * 0.28, seatY - 0.048, 0.018]}
+        rotation={[0, 0, Math.PI / 2]}
+        castShadow
+      >
+        <cylinderGeometry args={[0.0055, 0.0055, seatW * 0.34, 8]} />
+        <meshToonMaterial color={pistonColor} gradientMap={grad3} />
+      </mesh>
+      <ToonBox
+        pos={[seatW * 0.44, seatY - 0.048, 0.018]}
+        size={[0.055, 0.012, 0.028]}
+        color={METAL_DARK}
+        grad={grad3}
+      />
+
+      {/* Molded seat pan outer shell */}
+      <ToonBox
+        pos={[0, seatY - 0.01, seatZ - 0.01]}
+        size={[seatW * 0.96, 0.024, seatD * 0.88]}
+        color={frameColor}
+        grad={grad3}
+        ink={inkColor}
+        edges
+      />
+
+      {/* Contoured ergonomic seat cushion with curved waterfall front edge & side bolsters */}
+      <mesh position={[0, seatY + 0.022, seatZ - 0.01]} castShadow receiveShadow>
+        <boxGeometry args={[seatW * 0.92, 0.048, seatD * 0.8]} />
+        <meshToonMaterial
+          color={seatMeshTex ? '#FFFFFF' : seatColor}
+          map={seatMeshTex ?? undefined}
+          gradientMap={grad4}
+        />
+        <Edges threshold={26} color={inkColor} scale={1.003} />
+      </mesh>
+      {/* Waterfall knee-relief front lip */}
+      <mesh
+        position={[0, seatY + 0.02, seatZ - 0.01 + seatD * 0.4]}
+        rotation={[0, 0, Math.PI / 2]}
+        castShadow
+        receiveShadow
+      >
+        <cylinderGeometry args={[0.025, 0.025, seatW * 0.92, 14]} />
+        <meshToonMaterial color={seatColor} gradientMap={grad4} />
+      </mesh>
+      {/* Rear rounded seat tail */}
+      <mesh
+        position={[0, seatY + 0.02, seatZ - 0.01 - seatD * 0.4]}
+        rotation={[0, 0, Math.PI / 2]}
+        castShadow
+        receiveShadow
+      >
+        <cylinderGeometry args={[0.023, 0.023, seatW * 0.88, 12]} />
+        <meshToonMaterial color={tintHex(seatColor, -0.05)} gradientMap={grad4} />
+      </mesh>
+      {/* Soft raised thigh bolsters along left & right edges */}
+      {[-1, 1].map((sx) => (
+        <group key={sx}>
+          <mesh
+            position={[sx * (seatW * 0.45), seatY + 0.03, seatZ - 0.01]}
+            rotation={[Math.PI / 2, 0, 0]}
+            castShadow
+            receiveShadow
+          >
+            <cylinderGeometry args={[0.022, 0.022, seatD * 0.78, 10]} />
+            <meshToonMaterial color={tintHex(seatColor, 0.05)} gradientMap={grad4} />
+          </mesh>
+          <mesh
+            position={[sx * (seatW * 0.45), seatY + 0.026, seatZ - 0.01 + seatD * 0.39]}
+            castShadow
+          >
+            <sphereGeometry args={[0.022, 10, 8]} />
+            <meshToonMaterial color={tintHex(seatColor, 0.05)} gradientMap={grad4} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+/** Shared sculpted 3D armrests curving smoothly out from under the seat pan. */
+function ErgoArmrests({
+  seatW,
+  seatD,
+  seatY,
+  frameColor,
+  padColor,
+  accentColor,
+  inkColor,
+  grad3,
+}: {
+  seatW: number;
+  seatD: number;
+  seatY: number;
+  frameColor: string;
+  padColor: string;
+  accentColor: string;
+  inkColor: string;
+  grad3: THREE.DataTexture;
+}) {
+  const armX = seatW * 0.49 + 0.022;
+  const barInnerX = seatW * 0.16;
+  const barLen = armX - barInnerX;
+  const armTopY = seatY + 0.205;
+  const stemBotY = seatY - 0.034;
+  const stemH = armTopY - stemBotY - 0.014;
+  const padL = Math.min(seatD * 0.5, 0.25);
+  const padW = 0.062;
+
+  return (
+    <group>
+      {[-1, 1].map((sx) => (
+        <group key={sx}>
+          {/* Horizontal under-seat die-cast arm bracket */}
+          <ToonBox
+            pos={[sx * (barInnerX + barLen / 2), stemBotY, -0.02]}
+            size={[barLen, 0.022, 0.034]}
+            color={frameColor}
+            grad={grad3}
+          />
+          {/* Curved elbow knuckle */}
+          <mesh position={[sx * armX, stemBotY, -0.02]} castShadow>
+            <sphereGeometry args={[0.018, 10, 8]} />
+            <meshToonMaterial color={frameColor} gradientMap={grad3} />
+          </mesh>
+          {/* Tapered vertical support stem */}
+          <ToonBox
+            pos={[sx * armX, stemBotY + stemH / 2, -0.02]}
+            size={[0.03, stemH, 0.036]}
+            color={frameColor}
+            grad={grad3}
+            ink={inkColor}
+            edges
+          />
+          {/* Outer height-release trigger tab */}
+          <ToonBox
+            pos={[sx * (armX + 0.018), armTopY - 0.044, -0.01]}
+            size={[0.008, 0.03, 0.02]}
+            color={accentColor}
+            grad={grad3}
+          />
+          {/* Beveled soft-touch PU armrest pad with rounded front/rear tips */}
+          <group position={[sx * armX, armTopY, 0.016]}>
+            <ToonBox
+              pos={[0, 0, 0]}
+              size={[padW, 0.022, padL - 0.038]}
+              color={padColor}
+              grad={grad3}
+              ink={inkColor}
+              edges
+            />
+            {[-1, 1].map((sz) => (
+              <mesh
+                key={sz}
+                position={[0, 0, sz * ((padL - 0.038) / 2)]}
+                rotation={[0, 0, Math.PI / 2]}
+                castShadow
+                receiveShadow
+              >
+                <cylinderGeometry args={[0.011, 0.011, padW, 10]} />
+                <meshToonMaterial color={padColor} gradientMap={grad3} />
+              </mesh>
+            ))}
+          </group>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+/** Shared curved ergonomic headrest mounted cleanly via an exact neck stalk above the backrest top rail. */
+function ErgoHeadrest({
+  backH,
+  totalRise,
+  seatW,
+  frameColor,
+  padColor,
+  meshTex,
+  grad3,
+  grad4,
+}: {
+  backH: number;
+  totalRise: number;
+  seatW: number;
+  frameColor: string;
+  padColor: string;
+  meshTex: THREE.CanvasTexture | null;
+  grad3: THREE.DataTexture;
+  grad4: THREE.DataTexture;
+}) {
+  const headRoom = totalRise - backH;
+  if (headRoom < 0.075) return null;
+
+  const headH = Math.min(0.1, Math.max(0.068, headRoom * 0.66));
+  const headY = totalRise - headH * 0.5;
+  const headW = Math.min(seatW * 0.6, 0.31);
+  const headHalfW = headW / 2;
+  const headBow = 0.028;
+  const headR = (headHalfW * headHalfW + headBow * headBow) / (2 * headBow);
+  const headHalfArc = Math.asin(headHalfW / headR);
+  const pivotZ = 0.016;
+
+  return (
+    <group>
+      {/* Sleek curved gooseneck stalk anchored directly inside top backrest frame */}
+      <ErgoStrut
+        start={[0, backH - 0.022, -0.008]}
+        end={[0, headY, pivotZ - 0.004]}
+        radiusTop={0.013}
+        radiusBottom={0.017}
+        color={frameColor}
+        grad={grad3}
+      />
+      {/* Headrest pivot knuckle */}
+      <mesh position={[0, headY, pivotZ]} rotation={[0, 0, Math.PI / 2]} castShadow>
+        <cylinderGeometry args={[0.014, 0.014, 0.064, 10]} />
+        <meshToonMaterial color={frameColor} gradientMap={grad3} />
+      </mesh>
+      {/* Curved breathable headrest pillow & perimeter rim */}
+      <group position={[0, headY, pivotZ + 0.01]} rotation={[0.14, 0, 0]}>
+        <mesh position={[0, 0, headR]} castShadow receiveShadow>
+          <cylinderGeometry
+            args={[headR, headR, headH - 0.018, 14, 1, true, Math.PI - headHalfArc, headHalfArc * 2]}
+          />
+          <meshToonMaterial
+            color={meshTex ? '#FFFFFF' : padColor}
+            map={meshTex ?? undefined}
+            gradientMap={grad4}
+            side={THREE.DoubleSide}
+          />
+        </mesh>
+        <ErgoCurvedRail
+          y={headH / 2 - 0.009}
+          curveR={headR}
+          halfArc={headHalfArc}
+          tubeR={0.011}
+          color={frameColor}
+          grad={grad3}
+        />
+        <ErgoCurvedRail
+          y={-headH / 2 + 0.009}
+          curveR={headR}
+          halfArc={headHalfArc}
+          tubeR={0.011}
+          color={frameColor}
+          grad={grad3}
+        />
+        {[-1, 1].map((sx) => (
+          <group key={sx}>
+            <mesh position={[sx * headHalfW, 0, headBow]} castShadow>
+              <cylinderGeometry args={[0.011, 0.011, headH - 0.018, 10]} />
+              <meshToonMaterial color={frameColor} gradientMap={grad3} />
+            </mesh>
+            {[-1, 1].map((sy) => (
+              <mesh key={sy} position={[sx * headHalfW, sy * (headH / 2 - 0.009), headBow]} castShadow>
+                <sphereGeometry args={[0.0115, 8, 8]} />
+                <meshToonMaterial color={frameColor} gradientMap={grad3} />
+              </mesh>
+            ))}
+          </group>
+        ))}
+      </group>
+    </group>
+  );
+}
 
 function ChairMesh({ ctx }: { ctx: MeshContext }) {
   const { w, d, h, color, variant, inkColor, grad3, grad4 } = ctx;
-  const seatY = Math.min(h * 0.48, 0.46);
+  const isErgoVariant = variant !== 'cozy-cushion' && variant !== 'wood-cafe';
+  const meshBaseHex = useMemo(() => tintHex(color, -0.06), [color]);
+  const ergoMeshTex = useMemo(
+    () => (isErgoVariant ? getErgoMeshTexture(meshBaseHex) : null),
+    [isErgoVariant, meshBaseHex],
+  );
 
   if (variant === 'cozy-cushion') {
+    const chairH = Math.min(h, 0.94);
+    const seatY = Math.min(chairH * 0.48, 0.46);
     const r = Math.min(w, d) * 0.46;
-    const backSpanH = Math.max(0.28, h - seatY);
+    const backSpanH = Math.max(0.28, chairH - seatY);
     const bolsterCount = 9;
     const bolsterR = Math.max(0.052, Math.min(w, d) * 0.115);
     const arcRx = Math.max(0.12, w * 0.38);
@@ -1673,6 +2614,8 @@ function ChairMesh({ ctx }: { ctx: MeshContext }) {
   }
 
   if (variant === 'wood-cafe') {
+    const chairH = Math.min(h, 0.92);
+    const seatY = Math.min(chairH * 0.48, 0.45);
     return (
       <group>
         {/* 4 splayed tapered wooden legs */}
@@ -1709,14 +2652,14 @@ function ChairMesh({ ctx }: { ctx: MeshContext }) {
         {[-1, 1].map((sx) => (
           <ToonBox
             key={sx}
-            pos={[sx * (w * 0.34), seatY + (h - seatY) * 0.45, -d * 0.35]}
-            size={[0.034, (h - seatY) * 0.9, 0.034]}
+            pos={[sx * (w * 0.34), seatY + (chairH - seatY) * 0.45, -d * 0.35]}
+            size={[0.034, (chairH - seatY) * 0.9, 0.034]}
             color={WOOD_HONEY}
             grad={grad3}
           />
         ))}
         <ToonBox
-          pos={[0, h - 0.1, -d * 0.35]}
+          pos={[0, chairH - 0.1, -d * 0.35]}
           size={[w * 0.84, 0.14, 0.038]}
           color={WOOD_HONEY}
           grad={grad3}
@@ -1727,53 +2670,432 @@ function ChairMesh({ ctx }: { ctx: MeshContext }) {
     );
   }
 
-  // Default: 'ergo-mesh'
+  // Ergonomic chair dimensions shared by 'ergo-mesh' and 'ergo-white'
+  const seatW = Math.min(w * 0.72, 0.54);
+  const seatD = Math.min(d * 0.68, 0.5);
+  const seatY = Math.min(Math.max(h * 0.41, 0.42), 0.48);
+  const seatZ = 0.015;
+  const baseR = Math.min(Math.min(w, d) * 0.43, 0.34);
+  const pivotY = seatY + 0.045;
+  const pivotZ = seatZ - seatD * 0.45;
+  const recline = -0.14;
+  const totalRise = Math.max(0.38, (h - pivotY) / Math.cos(recline));
+  const backH = totalRise * 0.77;
+  const backW = seatW * 0.94;
+  const halfW = backW / 2;
+  const bow = 0.044;
+  const curveR = (halfW * halfW + bow * bow) / (2 * bow);
+  const halfArc = Math.asin(halfW / curveR);
+
+  // Seamless world-space join point matching reclined local (0, 0.02, -0.026)
+  const spineJoinY = pivotY + 0.02 * Math.cos(recline) - -0.026 * Math.sin(recline);
+  const spineJoinZ = pivotZ + 0.02 * Math.sin(recline) + -0.026 * Math.cos(recline);
+  const elbowZ = spineJoinZ - 0.008;
+  const lowerSpineLen = Math.max(0.08, Math.abs(elbowZ) - 0.085);
+
+  if (variant === 'ergo-white') {
+    const frameWhite = '#F3EEE6';
+    const alloySilver = '#D5DCE6';
+    const upperBot = backH * 0.4;
+    const upperH = backH - upperBot;
+    const lumbarH = backH * 0.33;
+    const lumbarMidY = 0.02 + lumbarH / 2;
+    const lumbarHalfArc = halfArc * 0.88;
+    const lumbarHalfW = curveR * Math.sin(lumbarHalfArc);
+    const lumbarBow = curveR * (1 - Math.cos(lumbarHalfArc));
+
+    return (
+      <group>
+        <ErgoBaseAndSeat
+          seatW={seatW}
+          seatD={seatD}
+          seatY={seatY}
+          seatZ={seatZ}
+          baseR={baseR}
+          baseColor={alloySilver}
+          pistonColor={alloySilver}
+          frameColor={frameWhite}
+          seatColor={color}
+          seatMeshTex={ergoMeshTex}
+          inkColor={inkColor}
+          grad3={grad3}
+          grad4={grad4}
+        />
+
+        <ErgoArmrests
+          seatW={seatW}
+          seatD={seatD}
+          seatY={seatY}
+          frameColor={frameWhite}
+          padColor={tintHex(color, 0.14)}
+          accentColor={alloySilver}
+          inkColor={inkColor}
+          grad3={grad3}
+        />
+
+        {/* Seamless J-curve white spine joining under-seat tilt box directly into reclined backrest spine */}
+        <ToonBox
+          pos={[0, seatY - 0.042, -0.085 - lowerSpineLen / 2]}
+          size={[0.066, 0.028, lowerSpineLen]}
+          color={frameWhite}
+          grad={grad3}
+          ink={inkColor}
+          edges
+        />
+        <mesh position={[0, seatY - 0.036, elbowZ]} rotation={[0, 0, Math.PI / 2]} castShadow>
+          <cylinderGeometry args={[0.02, 0.02, 0.066, 12]} />
+          <meshToonMaterial color={alloySilver} gradientMap={grad3} />
+        </mesh>
+        <ErgoStrut
+          start={[0, seatY - 0.036, elbowZ]}
+          end={[0, spineJoinY, spineJoinZ]}
+          radiusTop={0.022}
+          radiusBottom={0.025}
+          color={frameWhite}
+          grad={grad3}
+        />
+
+        {/* Reclined Split Dual-Zone Backrest (Upper Thoracic Mesh + Floating Dual-Wing Lumbar) */}
+        <group position={[0, pivotY, pivotZ]} rotation={[recline, 0, 0]}>
+          {/* Rear pearl-white central architectural spine & exact Y-branches to upper shoulder rails */}
+          <ToonBox
+            pos={[0, backH * 0.42, -0.026]}
+            size={[0.052, backH * 0.8, 0.024]}
+            color={frameWhite}
+            grad={grad3}
+            ink={inkColor}
+            edges
+          />
+          {[-1, 1].map((sx) => (
+            <group key={sx}>
+              <ErgoStrut
+                start={[0, backH * 0.56, -0.032]}
+                end={[sx * halfW, backH * 0.86, bow - 0.026]}
+                radiusTop={0.011}
+                radiusBottom={0.014}
+                color={frameWhite}
+                grad={grad3}
+              />
+              <ErgoStrut
+                start={[sx * halfW, backH * 0.86, bow - 0.026]}
+                end={[sx * halfW, backH * 0.86, bow]}
+                radiusTop={0.011}
+                radiusBottom={0.011}
+                color={frameWhite}
+                grad={grad3}
+              />
+            </group>
+          ))}
+
+          {/* Upper thoracic concave woven mesh panel */}
+          <mesh position={[0, upperBot + upperH / 2, curveR]} castShadow receiveShadow>
+            <cylinderGeometry
+              args={[curveR, curveR, upperH - 0.03, 18, 1, true, Math.PI - halfArc, halfArc * 2]}
+            />
+            <meshToonMaterial
+              color="#FFFFFF"
+              map={ergoMeshTex ?? undefined}
+              gradientMap={grad4}
+              side={THREE.DoubleSide}
+            />
+          </mesh>
+          {/* Upper thoracic curved white perimeter frame */}
+          <ErgoCurvedRail
+            y={backH - 0.015}
+            curveR={curveR}
+            halfArc={halfArc}
+            tubeR={0.015}
+            color={frameWhite}
+            grad={grad3}
+          />
+          <ErgoCurvedRail
+            y={upperBot + 0.015}
+            curveR={curveR}
+            halfArc={halfArc}
+            tubeR={0.014}
+            color={frameWhite}
+            grad={grad3}
+          />
+          {[-1, 1].map((sx) => (
+            <group key={sx}>
+              <mesh position={[sx * halfW, upperBot + upperH / 2, bow]} castShadow>
+                <cylinderGeometry args={[0.015, 0.015, upperH - 0.03, 10]} />
+                <meshToonMaterial color={frameWhite} gradientMap={grad3} />
+              </mesh>
+              <mesh position={[sx * halfW, backH - 0.015, bow]} castShadow>
+                <sphereGeometry args={[0.0155, 10, 8]} />
+                <meshToonMaterial color={frameWhite} gradientMap={grad3} />
+              </mesh>
+              <mesh position={[sx * halfW, upperBot + 0.015, bow]} castShadow>
+                <sphereGeometry args={[0.0145, 10, 8]} />
+                <meshToonMaterial color={frameWhite} gradientMap={grad3} />
+              </mesh>
+            </group>
+          ))}
+
+          {/* Independent floating adaptive butterfly lumbar wing (lower zone, proud +0.014m) */}
+          <group position={[0, lumbarMidY, 0.014]}>
+            <mesh position={[0, 0, curveR]} castShadow receiveShadow>
+              <cylinderGeometry
+                args={[curveR, curveR, lumbarH - 0.022, 16, 1, true, Math.PI - lumbarHalfArc, lumbarHalfArc * 2]}
+              />
+              <meshToonMaterial
+                color="#FFFFFF"
+                map={ergoMeshTex ?? undefined}
+                gradientMap={grad4}
+                side={THREE.DoubleSide}
+              />
+            </mesh>
+            <ErgoCurvedRail
+              y={lumbarH / 2 - 0.011}
+              curveR={curveR}
+              halfArc={lumbarHalfArc}
+              tubeR={0.013}
+              color={frameWhite}
+              grad={grad3}
+            />
+            <ErgoCurvedRail
+              y={-lumbarH / 2 + 0.011}
+              curveR={curveR}
+              halfArc={lumbarHalfArc}
+              tubeR={0.013}
+              color={frameWhite}
+              grad={grad3}
+            />
+            {[-1, 1].map((sx) => (
+              <group key={sx}>
+                <mesh position={[sx * lumbarHalfW, 0, lumbarBow]} castShadow>
+                  <cylinderGeometry args={[0.013, 0.013, lumbarH - 0.022, 10]} />
+                  <meshToonMaterial color={frameWhite} gradientMap={grad3} />
+                </mesh>
+                {/* Sleek sculpted side wing pads instead of bulky spheres */}
+                <ToonBox
+                  pos={[sx * (lumbarHalfW * 0.48), 0, 0.012]}
+                  size={[lumbarHalfW * 0.72, lumbarH * 0.64, 0.018]}
+                  rot={[0, -sx * 0.16, 0]}
+                  color={tintHex(color, 0.1)}
+                  grad={grad4}
+                />
+              </group>
+            ))}
+            {/* Alloy flex-pivot linking lumbar wing cleanly back into central spine */}
+            <ToonBox
+              pos={[0, 0, -0.022]}
+              size={[0.072, 0.044, 0.036]}
+              color={alloySilver}
+              grad={grad3}
+            />
+          </group>
+
+          <ErgoHeadrest
+            backH={backH}
+            totalRise={totalRise}
+            seatW={seatW}
+            frameColor={frameWhite}
+            padColor={color}
+            meshTex={ergoMeshTex}
+            grad3={grad3}
+            grad4={grad4}
+          />
+        </group>
+      </group>
+    );
+  }
+
+  // Default: 'ergo-mesh' (Flagship dark-frame sculptural Y-spine ergonomic mesh chair)
+  const frameDark = '#2F3140';
+  const accentAlloy = '#8E95A8';
+
   return (
     <group>
-      {/* 5-star caster wheelbase */}
-      {[0, 1, 2, 3, 4].map((idx) => {
-        const angle = (idx / 5) * Math.PI * 2;
-        return (
-          <group key={idx} rotation={[0, angle, 0]}>
-            <ToonBox pos={[0, 0.06, 0.14]} size={[0.032, 0.028, 0.28]} color={METAL_DARK} grad={grad3} />
-            <mesh position={[0, 0.025, 0.27]} castShadow>
-              <sphereGeometry args={[0.024, 8, 8]} />
-              <meshToonMaterial color="#252430" gradientMap={grad3} />
+      <ErgoBaseAndSeat
+        seatW={seatW}
+        seatD={seatD}
+        seatY={seatY}
+        seatZ={seatZ}
+        baseR={baseR}
+        baseColor={METAL_DARK}
+        pistonColor="#BCC4D4"
+        frameColor={frameDark}
+        seatColor={color}
+        seatMeshTex={ergoMeshTex}
+        inkColor={inkColor}
+        grad3={grad3}
+        grad4={grad4}
+      />
+
+      <ErgoArmrests
+        seatW={seatW}
+        seatD={seatD}
+        seatY={seatY}
+        frameColor={frameDark}
+        padColor="#252734"
+        accentColor={accentAlloy}
+        inkColor={inkColor}
+        grad3={grad3}
+      />
+
+      {/* Seamless J-curve spine connecting under-seat tilt box directly into reclined backrest spine */}
+      <ToonBox
+        pos={[0, seatY - 0.042, -0.085 - lowerSpineLen / 2]}
+        size={[0.068, 0.03, lowerSpineLen]}
+        color={frameDark}
+        grad={grad3}
+        ink={inkColor}
+        edges
+      />
+      <mesh position={[0, seatY - 0.036, elbowZ]} rotation={[0, 0, Math.PI / 2]} castShadow>
+        <cylinderGeometry args={[0.021, 0.021, 0.068, 12]} />
+        <meshToonMaterial color={accentAlloy} gradientMap={grad3} />
+      </mesh>
+      <ErgoStrut
+        start={[0, seatY - 0.036, elbowZ]}
+        end={[0, spineJoinY, spineJoinZ]}
+        radiusTop={0.023}
+        radiusBottom={0.026}
+        color={frameDark}
+        grad={grad3}
+      />
+
+      {/* Reclined Contoured Curved Mesh Backrest + Exact Y-Exoskeleton + Curved Lumbar + Headrest */}
+      <group position={[0, pivotY, pivotZ]} rotation={[recline, 0, 0]}>
+        {/* Concave body-hugging woven mesh backrest */}
+        <mesh position={[0, backH * 0.5, curveR]} castShadow receiveShadow>
+          <cylinderGeometry
+            args={[curveR, curveR, backH - 0.034, 18, 1, true, Math.PI - halfArc, halfArc * 2]}
+          />
+          <meshToonMaterial
+            color="#FFFFFF"
+            map={ergoMeshTex ?? undefined}
+            gradientMap={grad4}
+            side={THREE.DoubleSide}
+          />
+        </mesh>
+
+        {/* Sculpted outer ergonomic perimeter frame (curved top/bottom rails + contoured side rails) */}
+        <ErgoCurvedRail
+          y={backH - 0.017}
+          curveR={curveR}
+          halfArc={halfArc}
+          tubeR={0.016}
+          color={frameDark}
+          grad={grad3}
+        />
+        <ErgoCurvedRail
+          y={0.017}
+          curveR={curveR}
+          halfArc={halfArc}
+          tubeR={0.015}
+          color={frameDark}
+          grad={grad3}
+        />
+        {[-1, 1].map((sx) => (
+          <group key={sx}>
+            <mesh position={[sx * halfW, backH * 0.5, bow]} castShadow receiveShadow>
+              <cylinderGeometry args={[0.0155, 0.0155, backH - 0.034, 10]} />
+              <meshToonMaterial color={frameDark} gradientMap={grad3} />
+            </mesh>
+            <mesh position={[sx * halfW, backH - 0.017, bow]} castShadow>
+              <sphereGeometry args={[0.0165, 10, 8]} />
+              <meshToonMaterial color={frameDark} gradientMap={grad3} />
+            </mesh>
+            <mesh position={[sx * halfW, 0.017, bow]} castShadow>
+              <sphereGeometry args={[0.0155, 10, 8]} />
+              <meshToonMaterial color={frameDark} gradientMap={grad3} />
             </mesh>
           </group>
-        );
-      })}
-      {/* Center pneumatic stem */}
-      <mesh position={[0, seatY / 2, 0]} castShadow>
-        <cylinderGeometry args={[0.032, 0.038, seatY - 0.04, 10]} />
-        <meshToonMaterial color={METAL_DARK} gradientMap={grad3} />
-      </mesh>
-      {/* Seat cushion */}
-      <ToonBox
-        pos={[0, seatY, 0.02]}
-        size={[w * 0.82, 0.075, d * 0.78]}
-        color={color}
-        grad={grad4}
-        ink={inkColor}
-        edges
-      />
-      {/* Ergonomic backrest at -Z */}
-      <ToonBox
-        pos={[0, seatY + (h - seatY) * 0.54, -d * 0.34]}
-        size={[w * 0.74, (h - seatY) * 0.84, 0.055]}
-        color={tintHex(color, -0.1)}
-        grad={grad4}
-        rot={[-0.1, 0, 0]}
-        ink={inkColor}
-        edges
-      />
-      {/* Twin T-armrests */}
-      {[-1, 1].map((sx) => (
-        <group key={sx} position={[sx * (w * 0.42), seatY, 0]}>
-          <ToonBox pos={[0, 0.11, -0.02]} size={[0.03, 0.2, 0.035]} color={METAL_DARK} grad={grad3} />
-          <ToonBox pos={[0, 0.21, 0.02]} size={[0.058, 0.028, d * 0.48]} color={METAL_DARK} grad={grad3} />
-        </group>
-      ))}
+        ))}
+
+        {/* Rear Y-frame exoskeleton spine with exact vector-aligned shoulder struts */}
+        <ToonBox
+          pos={[0, backH * 0.29, -0.026]}
+          size={[0.056, backH * 0.56, 0.024]}
+          color={frameDark}
+          grad={grad3}
+          ink={inkColor}
+          edges
+        />
+        {/* Brushed alloy tension hub badge on rear spine */}
+        <ToonBox
+          pos={[0, backH * 0.55, -0.034]}
+          size={[0.062, 0.042, 0.014]}
+          color={accentAlloy}
+          grad={grad3}
+        />
+        {/* Exact diagonal Y-branches routed cleanly behind concave mesh into side rails */}
+        {[-1, 1].map((sx) => (
+          <group key={sx}>
+            <ErgoStrut
+              start={[0, backH * 0.55, -0.032]}
+              end={[sx * halfW, backH * 0.88, bow - 0.026]}
+              radiusTop={0.011}
+              radiusBottom={0.014}
+              color={frameDark}
+              grad={grad3}
+            />
+            <ErgoStrut
+              start={[sx * halfW, backH * 0.88, bow - 0.026]}
+              end={[sx * halfW, backH * 0.88, bow]}
+              radiusTop={0.011}
+              radiusBottom={0.011}
+              color={frameDark}
+              grad={grad3}
+            />
+          </group>
+        ))}
+        {/* Properly offset rear horizontal lumbar bridge sitting cleanly 2.2cm behind the mesh */}
+        <ErgoCurvedRail
+          y={backH * 0.26}
+          curveR={curveR}
+          halfArc={halfArc * 0.96}
+          tubeR={0.011}
+          zOffset={-0.022}
+          color={frameDark}
+          grad={grad3}
+        />
+
+        {/* Contoured curved adaptive lumbar pad hugging the lower mesh cleanly */}
+        <mesh position={[0, backH * 0.26, curveR + 0.012]} castShadow receiveShadow>
+          <cylinderGeometry
+            args={[curveR, curveR, 0.072, 16, 1, true, Math.PI - halfArc * 0.82, halfArc * 1.64]}
+          />
+          <meshToonMaterial
+            color={tintHex(color, 0.14)}
+            gradientMap={grad4}
+            side={THREE.DoubleSide}
+          />
+        </mesh>
+        <ErgoCurvedRail
+          y={backH * 0.26 + 0.034}
+          curveR={curveR}
+          halfArc={halfArc * 0.82}
+          tubeR={0.0085}
+          zOffset={0.012}
+          color={tintHex(color, 0.18)}
+          grad={grad4}
+        />
+        <ErgoCurvedRail
+          y={backH * 0.26 - 0.034}
+          curveR={curveR}
+          halfArc={halfArc * 0.82}
+          tubeR={0.0085}
+          zOffset={0.012}
+          color={tintHex(color, 0.18)}
+          grad={grad4}
+        />
+
+        {/* Adjustable curved mesh headrest */}
+        <ErgoHeadrest
+          backH={backH}
+          totalRise={totalRise}
+          seatW={seatW}
+          frameColor={frameDark}
+          padColor={color}
+          meshTex={ergoMeshTex}
+          grad3={grad3}
+          grad4={grad4}
+        />
+      </group>
     </group>
   );
 }
@@ -3105,6 +4427,8 @@ function AnimeFurnitureMeshInner({
       return <ShoeCabinetMesh ctx={ctx} />;
     case 'desk':
       return <DeskMesh ctx={ctx} />;
+    case 'desk-side-drawer':
+      return <DeskSideDrawerMesh ctx={ctx} />;
     case 'chair':
       return <ChairMesh ctx={ctx} />;
     case 'sofa':

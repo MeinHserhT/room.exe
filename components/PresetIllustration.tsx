@@ -208,18 +208,49 @@ function renderPresetArtwork(svgKind: string, fill: string) {
         </>
       );
 
+    case 'desk-side-drawer':
+      return (
+        <>
+          <GroundShadow cx={32} cy={46.5} rx={17} ry={2.6} />
+          {/* Tiny potted sprout resting on the flush desk-height top */}
+          <path d="M41 9.5c-2.2-1.5-2.5-3.6-1-4.2 1.2-.5 2 1.4 1 4.2z" fill={LEAF_LIGHT} />
+          <path d="M41 9.5c2.2-1.5 2.5-3.6 1-4.2-1.2-.5-2 1.4-1 4.2z" fill={LEAF_DEEP} />
+          <path d="M38 9.5h6l-.8 3.5h-4.4z" fill={WOOD_WARM} />
+          {/* Flush top work surface */}
+          <rect x="15.5" y="13" width="33" height="3.2" rx="1.2" fill={CREAM} />
+          {/* Tall 5-drawer ALEX-style cabinet body */}
+          <rect x="16.5" y="16.2" width="31" height="27.8" rx="1.8" fill={fill} />
+          {/* 2 slim top drawers + 3 deeper lower drawers */}
+          <path d="M16.5 21h31M16.5 25.8h31M16.5 31.8h31M16.5 37.8h31" />
+          {/* Iconic centered curved scoop finger cutouts */}
+          <path
+            d="M28.5 18.2h7M28.5 23h7M28.5 28.2h7M28.5 34.2h7M28.5 40.2h7"
+            strokeWidth="1.9"
+          />
+          {/* Subtle recessed plinth */}
+          <path d="M19 44v2M45 44v2" />
+        </>
+      );
+
     case 'chair':
       return (
         <>
-          <GroundShadow cx={32} cy={46} rx={13} ry={2.6} />
-          {/* Curved backrest */}
-          <rect x="21" y="10" width="22" height="14" rx="5" fill={fill} />
-          {/* Seat */}
-          <rect x="19" y="26" width="26" height="6" rx="2.5" fill={fill} />
-          {/* Back support */}
-          <path d="M32 24v2" />
-          {/* Swivel stem & 3-prong caster base */}
-          <path d="M32 32v9M22 44l10-3 10 3M32 41v4" />
+          <GroundShadow cx={32} cy={46.5} rx={15} ry={2.6} />
+          {/* Adjustable curved headrest */}
+          <rect x="25" y="6.5" width="14" height="5" rx="2.5" fill={fill} />
+          <path d="M32 11.5v2.5" />
+          {/* Contoured high-back mesh backrest + lumbar curve */}
+          <rect x="20.5" y="14" width="23" height="15" rx="5.5" fill={fill} />
+          <path d="M24 19h16M23.5 23.5c5.5 1.8 11.5 1.8 17 0" stroke={CREAM} strokeOpacity="0.65" />
+          {/* Sculpted 3D armrests */}
+          <path d="M16 25.5h5M43 25.5h5M18.5 25.5v6.5M45.5 25.5v6.5" />
+          {/* Waterfall ergonomic seat cushion */}
+          <rect x="19" y="30" width="26" height="5.5" rx="2.6" fill={fill} />
+          {/* Pneumatic gas lift & 5-star caster wheelbase */}
+          <path d="M32 35.5v6M21.5 44l10.5-3 10.5 3M32 41.5v3" />
+          <circle cx="21.5" cy="44.8" r="1.3" fill={INK} stroke="none" />
+          <circle cx="32" cy="45" r="1.3" fill={INK} stroke="none" />
+          <circle cx="42.5" cy="44.8" r="1.3" fill={INK} stroke="none" />
         </>
       );
 
