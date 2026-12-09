@@ -341,7 +341,7 @@ function buildRentalRoom15m2(locale: Locale): LayoutProject {
         vx: 200,
         vy: 75,
         rotation: 180,
-        height: 92,
+        height: 112,
         color: '#4A4E61',
         styleVariant: 'ergo-mesh',
         price: 1_600_000,

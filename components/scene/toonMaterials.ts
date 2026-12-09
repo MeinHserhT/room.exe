@@ -648,3 +648,55 @@ export function getCrateLabelTexture(label: string): THREE.CanvasTexture {
   putDetailCache(key, tex);
   return tex;
 }
+
+export function getErgoMeshTexture(primaryHex: string): THREE.CanvasTexture {
+  const key = `ergo-mesh:${primaryHex}`;
+  const cached = detailTextureCache.get(key);
+  if (cached) return cached;
+
+  const size = 128;
+  const canvas = createCanvas(size, size);
+  if (!canvas) return createSsrFallbackTexture(primaryHex);
+
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const poreDark = tintHex(primaryHex, -0.34);
+    const ribDark = tintHex(primaryHex, -0.14);
+    const glintLight = tintHex(primaryHex, 0.18);
+
+    ctx.fillStyle = primaryHex;
+    ctx.fillRect(0, 0, size, size);
+
+    // Subtle horizontal tension weave ribs
+    for (let y = 0; y < size; y += 8) {
+      ctx.fillStyle = ribDark;
+      ctx.globalAlpha = 0.28;
+      ctx.fillRect(0, y, size, 2);
+      ctx.fillStyle = glintLight;
+      ctx.globalAlpha = 0.2;
+      ctx.fillRect(0, y + 3, size, 1.5);
+    }
+
+    // Staggered breathable ergonomic mesh perforations
+    ctx.globalAlpha = 0.52;
+    const stepX = 8;
+    const stepY = 8;
+    for (let row = 0; row < size / stepY; row++) {
+      const offsetX = row % 2 === 0 ? 0 : stepX * 0.5;
+      for (let col = 0; col <= size / stepX; col++) {
+        const cx = col * stepX + offsetX;
+        const cy = row * stepY + 4;
+        ctx.fillStyle = poreDark;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, 2.2, 1.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  const tex = finalizeTexture(canvas, 2, 2, true);
+  putDetailCache(key, tex);
+  return tex;
+}
+

@@ -126,6 +126,8 @@ const DEFAULT_HEIGHT_BY_PRESET_ID: Record<string, number> = {
   'desk-120': 75,
   'desk-140': 75,
   'desk-150': 75,
+  'desk-175': 75,
+  'desk-side-drawer': 75,
   'dining-table-4': 75,
   'coffee-table': 42,
   nightstand: 52,
@@ -133,7 +135,7 @@ const DEFAULT_HEIGHT_BY_PRESET_ID: Record<string, number> = {
   vanity: 135,
   'shoe-cabinet': 95,
   'vinyl-console': 80,
-  'ergo-chair': 92,
+  'ergo-chair': 112,
   'pc-tower': 45,
   'under-desk-drawer': 60,
   'trash-bin': 32,
@@ -204,7 +206,7 @@ const FLOOR_OR_SURFACE_PRESET_IDS = new Set<string>([
   'plant',
 ]);
 
-const DESK_PRESET_IDS = new Set<string>(['desk-120', 'desk-140', 'desk-150', 'desk']);
+const DESK_PRESET_IDS = new Set<string>(['desk-120', 'desk-140', 'desk-150', 'desk-175', 'desk']);
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -300,7 +302,8 @@ export function getItemSurfaceProfile(
     presetId === 'nightstand' ||
     presetId === 'tv-stand' ||
     presetId === 'shoe-cabinet' ||
-    presetId === 'vinyl-console'
+    presetId === 'vinyl-console' ||
+    presetId === 'desk-side-drawer'
   ) {
     const top = getItemHeightCm({
       height: item.height,
@@ -860,14 +863,15 @@ export function evaluateVolumetricPlacement(
 
 function getSurfacePriority(presetId: string): number {
   if (isDeskPresetId(presetId)) return 0;
-  if (presetId === 'nightstand') return 1;
-  if (presetId === 'coffee-table') return 2;
-  if (presetId === 'tv-stand') return 3;
-  if (isDiningTablePresetId(presetId)) return 4;
-  if (presetId === 'vanity') return 5;
-  if (presetId === 'vinyl-console') return 6;
-  if (presetId === 'shoe-cabinet') return 7;
-  return 8;
+  if (presetId === 'desk-side-drawer') return 1;
+  if (presetId === 'nightstand') return 2;
+  if (presetId === 'coffee-table') return 3;
+  if (presetId === 'tv-stand') return 4;
+  if (isDiningTablePresetId(presetId)) return 5;
+  if (presetId === 'vanity') return 6;
+  if (presetId === 'vinyl-console') return 7;
+  if (presetId === 'shoe-cabinet') return 8;
+  return 9;
 }
 
 /**

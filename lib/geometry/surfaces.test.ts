@@ -712,4 +712,77 @@ describe('surfaces.ts volumetric placement engine', () => {
       true,
     );
   });
+
+  it('supports desk-175 workspace with flush desk-side-drawer tabletop and 112 cm ergo-chair tuck', () => {
+    assert.deepEqual(
+      getItemSurfaceProfile({ presetId: 'desk-175', category: 'living' }),
+      { topSurfaceCm: 75, underClearanceCm: 70, allowChairTuck: true },
+    );
+    assert.deepEqual(
+      getItemSurfaceProfile({ presetId: 'desk-side-drawer', category: 'living' }),
+      { topSurfaceCm: 75 },
+    );
+    assert.equal(getItemHeightCm({ presetId: 'desk-175' }), 75);
+    assert.equal(getItemHeightCm({ presetId: 'desk-side-drawer' }), 75);
+    assert.equal(getItemHeightCm({ presetId: 'ergo-chair' }), 112);
+
+    const desk175 = makeItem({
+      id: 'desk-175',
+      presetId: 'desk-175',
+      x: 50,
+      y: 0,
+      width: 175,
+      depth: 75,
+      height: 75,
+    });
+    const sideDrawer = makeItem({
+      id: 'side-drawer',
+      presetId: 'desk-side-drawer',
+      x: 225,
+      y: 0,
+      width: 50,
+      depth: 60,
+      height: 75,
+    });
+    const chair = makeItem({
+      id: 'ergo',
+      presetId: 'ergo-chair',
+      x: 100,
+      y: 50,
+      width: 75,
+      depth: 75,
+      height: 112,
+    });
+
+    // Side drawer (75 cm) sits beside the desk and cannot tuck inside its 70 cm cavity
+    assert.equal(canItemFitUnderTable(sideDrawer, desk175), false);
+    // 112 cm ergonomic chair still tucks cleanly under the 1.75m desk
+    assert.equal(canItemFitUnderTable(chair, desk175), true);
+
+    // PC tower lifts onto top of the side drawer cabinet at elevation 75 cm
+    const pcOnSideDrawer = evaluateVolumetricPlacement({
+      item: {
+        id: 'pc',
+        presetId: 'pc-tower',
+        category: 'tabletop',
+        placementZone: 'floor-or-surface',
+        width: 25,
+        depth: 45,
+        height: 45,
+        rotation: 0,
+      },
+      minXCm: 235,
+      minYCm: 5,
+      boundary: { type: 'rect', width: 350, height: 400 },
+      otherItems: [desk175, sideDrawer, chair],
+      openings: [],
+      placementMode: 'surface',
+    });
+
+    assert.equal(pcOnSideDrawer.valid, true);
+    assert.equal(pcOnSideDrawer.onSurface, true);
+    assert.equal(pcOnSideDrawer.supportItemId, 'side-drawer');
+    assert.equal(pcOnSideDrawer.elevationCm, 75);
+  });
 });
+
